@@ -1,7 +1,7 @@
 // The player's own preferences for the first-person game, kept in this browser.
 // Storage is injected so the logic runs in tests.
 import { browserStorage } from '../site/progress.js';
-import { DEFAULT_CROUCH } from './stance.js';
+import { DEFAULT_CROUCH, REACH } from './stance.js';
 import { CLOTH_SPEEDS } from '../physics.js';
 import { DEFAULT_GEAR, SHAFTS, TIPS, TIP_SIZES } from '../gear.js';
 import { CLOTHS, DEFAULT_CLOTH, DEFAULT_TABLE, TABLES } from '../table-style.js';
@@ -23,8 +23,8 @@ export const CHOICES = {
   clothSpeed: Object.keys(CLOTH_SPEEDS),
 };
 
-// fov: vertical degrees when down on the shot. crouch: 0 = lowest. sensitivity: 1 = the stroke preset's own inputTop.
-export const RANGES = { fov: [28, 60], crouch: [0, 1], sensitivity: [0.4, 2.5], volume: [0, 1] };
+// fov: vertical degrees when down on the shot. crouch: 0 = lowest. reach: m from the cue ball to the eye when down. sensitivity: 1 = the stroke preset's own inputTop.
+export const RANGES = { fov: [28, 60], crouch: [0, 1], reach: [REACH.near, REACH.far], sensitivity: [0.4, 2.5], volume: [0, 1] };
 
 export const DEFAULT_SETTINGS = Object.freeze({
   v: 1,
@@ -35,6 +35,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   skin: 'tan',
   fov: 38,
   crouch: DEFAULT_CROUCH,
+  reach: REACH.usual,
   ghost: false, // see-through cue ball when down, with assistance on
   space: 'preset', // what the space bar does: play the power on the slider, or load it while held
   sensitivity: 1,

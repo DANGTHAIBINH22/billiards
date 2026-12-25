@@ -357,6 +357,10 @@ body:has(#charge:not([hidden])) #hint { display: none; }
   #crouchBox { left: auto; right: 16px; bottom: calc(16px + var(--bar-h, 0px)); padding: 4px; }
   #raiseCard { left: auto; right: 16px; bottom: calc(16px + var(--bar-h, 0px)); }
   #crouchBox:not([hidden]) ~ #raiseCard { left: auto; right: 76px; }
+  /* Three buttons and the slider beside them, not on top */
+  #raiseCard { display: grid; grid-auto-flow: column; grid-template-rows: repeat(3, auto); width: auto; }
+  #raiseCard button { grid-column: 2; width: 56px; }
+  #raiseCard input { grid-column: 1; grid-row: 1 / 4; height: 130px; }
   #walkPad { left: auto; right: 16px; bottom: calc(16px + var(--bar-h, 0px)); }
   body.panel-open #crouchBox, body.panel-open #walkPad, body.panel-open #raiseCard { right: calc(var(--panel-w) + 24px); }
   body.panel-open #crouchBox:not([hidden]) ~ #raiseCard { right: calc(var(--panel-w) + 84px); }
@@ -370,6 +374,9 @@ body:has(#charge:not([hidden])) #hint { display: none; }
   #shotCard { right: 282px; bottom: calc(8px + var(--bar-h, 0px)); } /* left of the cards and the panel button */
   #crouchBox, #walkPad, #raiseCard { right: 150px; }
   #crouchBox:not([hidden]) ~ #raiseCard { right: 210px; }
+  /* An unfolded slider would lie over the shot: it takes the place of the distance slider meanwhile */
+  #crouchBox:has(~ #raiseCard button[aria-expanded="true"]) { display: none; }
+  #crouchBox:not([hidden]) ~ #raiseCard:has(button[aria-expanded="true"]) { right: 150px; }
   #playBar { flex-wrap: nowrap; }
   #playBar #stance { flex: 0 1 84px; font-size: 13px; white-space: normal; line-height: 1.15; }
   #shootMini { flex-shrink: 0; padding: 8px 10px; }

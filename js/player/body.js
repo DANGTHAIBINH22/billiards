@@ -5,7 +5,7 @@ import { R } from '../physics.js';
 import { chooseBridge, glide, restHeight } from '../hand/bridge.js';
 import { cueElevation, followRoom, followThrough, naturalTip, pullFor, strokeTimeline } from './cue-pose.js';
 import { createRoam } from './roam.js';
-import { WALK_IN, STANCE_FOV, STEP, carriesCue, crouchLimit, nearLimit, eyeFor, verticalFov, blendStance } from './stance.js';
+import { WALK_IN, STANCE_FOV, STEP, REACH, besideCue, carriesCue, crouchLimit, headAt, nearLimit, eyeFor, verticalFov, blendStance } from './stance.js';
 
 const ADDRESS_GAP = 0.012; // m between tip and ball while aiming
 const NO_HAND_PULL = 0.2; // m of backstroke when no bridge fits
@@ -48,6 +48,7 @@ export function createBody({ camera, cues }) {
   let eye = null;
   let bent = null; // crouch the head is at, on its way to the one asked for
   let stood = STEP.usual; // m from the cue ball, likewise
+  let leaned = REACH.usual; // the same when down
   const roam = createRoam();
 
   /**
@@ -102,7 +103,7 @@ export function createBody({ camera, cues }) {
     const scale = fov / STANCE_FOV.down; // one setting for all stances
     if (stance === 'walking') return roam.eye(verticalFov('standing', STANCE_FOV.standing * scale, camera.aspect));
     return eyeFor(stance, address, address.angle, {
-      fov: down ? fov : STANCE_FOV.standing * scale, aspect: camera.aspect, pitch, elev: elevation, crouch: bent, mirror: bridge?.mirror ?? lefty, away: stood,
+      fov: down ? fov : STANCE_FOV.standing * scale, aspect: camera.aspect, pitch, elev: elevation, crouch: bent, mirror: bridge?.mirror ?? lefty, away: stood, reach: leaned,
     });
   }
 
@@ -116,7 +117,11 @@ export function createBody({ camera, cues }) {
     get bridgeHeight() { return bridge && restHeight(bridge); },
     get tip() { return { a: address?.a ?? 0, b: address?.b ?? 0 }; },
     /** Crouch level the cue does not let the head go under. */
-    get crouchLimit() { return crouchLimit(elevation); },
+    crouchLimit: (reach) => crouchLimit(elevation, reach),
+    /** Height of the eye above the cloth when down (m). */
+    eyeHeight: (crouch, reach) => headAt(elevation, crouch, reach).z,
+    /** Standing beside a steep cue, where the player cannot choose how far from the ball the head is. */
+    get beside() { return besideCue(elevation); },
     /** Nearest the player can stand to the ball with the cue at this slope (m). */
     get nearLimit() { return nearLimit(elevation); },
     /** Standing so far back that the cue comes along. */
@@ -172,13 +177,15 @@ export function createBody({ camera, cues }) {
     },
 
     /** Move the eye. `frozen` keeps it where it is: a player holds the head still until the balls stop. */
-    look(dt, { stance, fov, pitch, crouch, away, frozen, still }) {
+    look(dt, { stance, fov, pitch, crouch, away, reach, frozen, still }) {
       if (!address) return;
       // The limit moves with the cue, and jumps when the hand changes its bridge: let the head follow, not the picture.
-      const want = Math.max(crouch, crouchLimit(elevation));
-      bent = bent === null || walk < 1 || still ? want : bent + (want - bent) * (1 - Math.exp(-dt * BEND));
+      const ease = 1 - Math.exp(-dt * BEND);
+      leaned = walk < 1 || still ? reach : leaned + (reach - leaned) * ease;
+      const want = Math.max(crouch, crouchLimit(elevation, leaned));
+      bent = bent === null || walk < 1 || still ? want : bent + (want - bent) * ease;
       const place = Math.max(away, nearLimit(elevation));
-      stood = walk < 1 || still ? place : stood + (place - stood) * (1 - Math.exp(-dt * BEND));
+      stood = walk < 1 || still ? place : stood + (place - stood) * ease;
       if (!frozen || !eye || walk < 1) {
         walk = Math.min(1, walk + dt / walkTime);
         const to = target(stance, fov, pitch);

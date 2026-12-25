@@ -66,3 +66,8 @@ test('T-011: the lines on the cloth are drawn unless switched off', () => {
   assert.equal(normalizeSettings({ marks: false }).marks, false);
   assert.equal(normalizeSettings({ marks: 'no' }).marks, true);
 });
+
+test('T-014: the distance from the ball when down is kept, within reach', () => {
+  assert.equal(normalizeSettings({}).reach, DEFAULT_SETTINGS.reach);
+  assert.deepEqual([normalizeSettings({ reach: 0.9 }).reach, normalizeSettings({ reach: 0 }).reach, normalizeSettings({ reach: 9 }).reach, normalizeSettings({ reach: 'x' }).reach], [0.9, 0.42, 1.3, 0.66]);
+});

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { eyeFor, blendStance, carriesCue, crouchLimit, nearLimit, STEP, WALK_IN, STANCE_FOV } from '../js/player/stance.js';
+import { eyeFor, blendStance, carriesCue, crouchLimit, headAt, nearLimit, REACH, STEP, WALK_IN, STANCE_FOV } from '../js/player/stance.js';
 import { cueElevation, naturalTip, railDistance } from '../js/player/cue-pose.js';
 import { chooseBridge, modelOf, posture } from '../js/hand/bridge.js';
 import { armRods, sleeveRods, rodDist, palmRods } from '../js/hand/rig.js';
@@ -227,7 +227,7 @@ test('T-010.AC19: asking for the centre of a frozen ball is allowed, and takes a
   assert.ok(slope * DEG > 33 && slope * DEG < 40, `${slope * DEG}`);
 });
 
-test('T-010.AC3: 2,000 random shots at every crouch: the eye is clear of cue, rails, balls and arm', () => {
+test('T-010.AC3, T-014.AC2: 2,000 random shots at every crouch and distance: the eye is clear of cue, rails, balls and arm', () => {
   let seed = 11;
   const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
   for (let n = 0; n < 2000; n++) {
@@ -243,10 +243,10 @@ test('T-010.AC3: 2,000 random shots at every crouch: the eye is clear of cue, ra
       const world = ([x, y, z]) => { const v = place.mirror ? -y : y; return [place.x + x * cos - v * sin, place.y + x * sin + v * cos, z + place.surface]; };
       return [...armRods(s), ...sleeveRods(s), ...palmRods(s).rods].map(([a, b, ra, rb]) => [world(a), world(b), ra, rb]);
     })();
-    for (const crouch of [0, 0.25, 0.6, 1]) {
-      const { pos } = eyeFor('down', balls[0], angle, { elev: slope, crouch, mirror: place?.mirror });
+    for (const crouch of [0, 0.25, 0.6, 1]) for (const reach of [REACH.near, 0.53, REACH.usual, 1, REACH.far]) {
+      const { pos } = eyeFor('down', balls[0], angle, { elev: slope, crouch, reach, mirror: place?.mirror });
       const back = Math.hypot(pos[0] - balls[0].x, pos[1] - balls[0].y);
-      const what = `shot ${n}, crouch ${crouch}`;
+      const what = `shot ${n}, crouch ${crouch}, reach ${reach}`;
       assert.ok((pos[2] - R - back * Math.tan(slope)) * Math.cos(slope) > 0.04, `${what}: in the cue`);
       const beyond = Math.max(Math.abs(pos[0]) - TABLE.hx, Math.abs(pos[1]) - TABLE.hy);
       assert.ok(railDistance(beyond, pos[2]) > 0.05, `${what}: in the rail`);
@@ -307,4 +307,33 @@ test('T-012.R7: no stepping in on a steep cue; far enough back the cue is carrie
   for (const deg of [0, 10, 20, 29]) for (let away = STEP.near; !carriesCue(away); away += 0.05) {
     assert.ok(fromCue(eyeFor('standing', c, 0, { elev: deg / DEG, away }).pos, deg / DEG) > 0.1, `${deg} deg, ${away.toFixed(2)} m`);
   }
+});
+
+// ---------- T-014: closer and further back while down on the cue ----------
+test('T-014.AC1: down on the cue, the head goes closer and further back on the shot line, keeps its height and the balls in sight', () => {
+  const c = { x: 0.1, y: -0.2 };
+  for (const aspect of Object.values(SCREENS)) for (let d = 0; d < 360; d += 45) for (const crouch of [0, 0.25, 1]) for (let reach = REACH.near; reach <= REACH.far + 1e-9; reach += 0.08) {
+    const angle = d / DEG;
+    const eye = eyeFor('down', c, angle, { aspect, crouch, reach });
+    const rel = [eye.pos[0] - c.x, eye.pos[1] - c.y];
+    assert.ok(Math.abs(-(rel[0] * Math.cos(angle) + rel[1] * Math.sin(angle)) - reach) < 1e-9, 'this far behind the ball');
+    assert.ok(Math.abs(-rel[0] * Math.sin(angle) + rel[1] * Math.cos(angle)) < 1e-9, 'on the line');
+    assert.equal(eye.pos[2], eyeFor('down', c, angle, { aspect, crouch }).pos[2], 'as high as before');
+    for (const s of [0, 0.3, 0.6]) inFrame(eye, onLine(c, angle, s, R), aspect, `crouch ${crouch}, ${reach.toFixed(2)} m back, ball ${s} m on`);
+  }
+  assert.deepEqual(eyeFor('down', c, 1), eyeFor('down', c, 1, { reach: REACH.usual }));
+});
+
+test('T-014.AC3: going back over a sloping cue the head rises with it, without a jump', () => {
+  for (const deg of [2, 6, 12, 20, 28, 35, 42]) for (const crouch of [0, 0.25, 1]) {
+    let last = null;
+    for (let reach = REACH.near; reach <= REACH.far; reach += 0.01) {
+      const eye = eyeFor('down', { x: 0, y: 0 }, 0, { elev: deg / DEG, crouch, reach });
+      assert.ok(fromCue(eye.pos, deg / DEG) > 0.055, `${deg} deg, ${reach.toFixed(2)} m: in the cue`);
+      if (last) assert.ok(Math.hypot(...eye.pos.map((v, i) => v - last[i])) < 0.02, `${deg} deg, ${reach.toFixed(2)} m: jump`);
+      last = eye.pos;
+    }
+  }
+  assert.ok(headAt(12 / DEG, 0, REACH.far).z > headAt(12 / DEG, 0, REACH.near).z + 0.15);
+  assert.ok(crouchLimit(12 / DEG, REACH.far) > crouchLimit(12 / DEG, REACH.near));
 });

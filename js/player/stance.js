@@ -6,8 +6,11 @@ export const STANCE_FOV = { down: 38, standing: 50 }; // vertical, on a landscap
 
 const DEG = Math.PI / 180;
 // lead: how far beyond the cue ball the eye looks, on the shot line.
+// Down on the cue the head goes closer to the ball or further back over the butt: m from the cue ball. At 'near' it is still
+// behind the bridge hand, at 'far' still over the cue, which is 1.45 m long.
+export const REACH = { near: 0.42, usual: 0.66, far: 1.3 };
 const STANCES = {
-  down: { back: 0.66, lead: 0.15 },
+  down: { lead: 0.15 },
   standing: { height: 0.77, back: 1.25, lead: 0.45 },
 };
 // Standing, the player steps in and back along the shot line to judge the hit: m from the cue ball.
@@ -30,6 +33,7 @@ const HEAD_ROOM = [[4.5 * DEG, 0.06], [12 * DEG, 0.09], [20 * DEG, 0.12]];
 const HAND_BACK = 0.25;
 const FAR_BALL = 1.6;
 const MARGIN = 2 * DEG;
+const BALL_MARGIN = 6 * DEG; // below the cue ball, for the play bar
 const LABEL_MARGIN = 5 * DEG; // above the far ball, for the label on it
 const MAX_DOWN = 80 * DEG;
 const MAX_UP = 20 * DEG;
@@ -68,16 +72,23 @@ function headRoom(elev) {
 }
 
 /** Lowest the eye can get over a cue this steep, and how far behind the ball it is then (m). */
-function lowest(elev) {
+function lowest(elev, reach = REACH.usual) {
   const slope = Math.tan(clamp(elev, 0, 80 * DEG));
   const room = headRoom(elev);
   // Over a steep cue the player rises with it and, once upright, steps in until the cue is under the chin again.
-  const back = Math.min(STANCES.down.back, (MAX_EYE - R - room) / Math.max(slope, 1e-6));
+  const back = Math.min(clamp(reach, REACH.near, REACH.far), (MAX_EYE - R - room) / Math.max(slope, 1e-6));
   return { z: R + back * slope + room, back };
 }
 
 /** The crouch level (0-1) below which this cue holds the head up. */
-export const crouchLimit = (elev) => clamp((lowest(elev).z - LOWEST) / (HIGHEST - LOWEST), 0, 1);
+export const crouchLimit = (elev, reach) => clamp((lowest(elev, reach).z - LOWEST) / (HIGHEST - LOWEST), 0, 1);
+/** Where the eye is when down: { z, back }, for this cue, crouch level and distance from the ball (m). */
+export function headAt(elev, crouch = DEFAULT_CROUCH, reach = REACH.usual) {
+  const { z, back } = lowest(elev, reach);
+  return { z: Math.max(z, LOWEST + clamp(crouch, 0, 1) * (HIGHEST - LOWEST)), back };
+}
+/** Beside a steep cue there is only one place to lean. */
+export const besideCue = (elev) => elev >= BESIDE[1];
 
 /** The nearest a standing player gets to the ball: beside a steep cue there is only one place to stand. */
 export const nearLimit = (elev) => (elev > BESIDE[0] ? STEP.usual : STEP.near);
@@ -92,6 +103,7 @@ export const carriesCue = (away) => away > CARRIED;
  * @param elev butt elevation; a cue that has to go steeply over a rail lifts the eye with it
  * @param mirror the bridge hand is the right one
  * @param away standing: how far behind the cue ball (STEP)
+ * @param reach down: how far behind the cue ball (REACH)
  * @param crouch how low the player likes to be when down: 0 = lowest, 1 = hardly bent; the cue may keep the eye higher
  */
 export function eyeFor(stance, cue, angle, opts = {}) {
@@ -102,7 +114,7 @@ export function eyeFor(stance, cue, angle, opts = {}) {
   return blendStance(eye, eyeAt(stance, cue, angle, { ...opts, elev: 0 }), (away - STEP.usual) / (LET_GO - STEP.usual));
 }
 
-function eyeAt(stance, { x, y }, angle, { fov, aspect = 16 / 9, pitch = 0, lead, elev = 0, crouch = DEFAULT_CROUCH, mirror = false, away = STEP.usual } = {}) {
+function eyeAt(stance, { x, y }, angle, { fov, aspect = 16 / 9, pitch = 0, lead, elev = 0, crouch = DEFAULT_CROUCH, mirror = false, away = STEP.usual, reach = REACH.usual } = {}) {
   const s = STANCES[stance];
   const vertical = verticalFov(stance, fov, aspect);
   const dx = Math.cos(angle);
@@ -111,8 +123,7 @@ function eyeAt(stance, { x, y }, angle, { fov, aspect = 16 / 9, pitch = 0, lead,
   let z;
   let ahead = lead ?? s.lead;
   if (stance === 'down') {
-    ({ z, back } = lowest(elev));
-    z = Math.max(z, LOWEST + clamp(crouch, 0, 1) * (HIGHEST - LOWEST));
+    ({ z, back } = headAt(elev, crouch, reach));
   } else {
     const slope = Math.tan(clamp(elev, 0, 80 * DEG));
     back = Math.min(Math.max(away, nearLimit(elev)), (MAX_EYE - R - STANDING_ROOM) / Math.max(slope, 1e-6));
@@ -127,6 +138,7 @@ function eyeAt(stance, { x, y }, angle, { fov, aspect = 16 / 9, pitch = 0, lead,
     const far = Math.atan2(z - 2 * R, back + FAR_BALL);
     // Where both do not fit, the ball being aimed at matters more than the hand.
     down = Math.min(Math.max(down, hand - half + MARGIN), far + half - LABEL_MARGIN);
+    down = Math.max(down, Math.atan2(z - R, back) - half + BALL_MARGIN); // and the cue ball more than either
   }
   down = clamp(down - pitch, -MAX_UP, MAX_DOWN);
 

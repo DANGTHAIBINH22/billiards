@@ -24,7 +24,7 @@ import { DEFAULT_GEAR, SPREAD, ballSpeed, chalkAfter, cueSpec, gearFactor, gripL
 import { createGhost, createQSkills, loadScores, saveScore } from './solo.js';
 import { createStroke, powerFromSpeed, strayed, STROKE_PRESETS } from './player/stroke.js';
 import { createCharge } from './player/charge.js';
-import { STEP, WALK_IN } from './player/stance.js';
+import { REACH, STEP, WALK_IN } from './player/stance.js';
 import { gameKey, typedKey } from './keys.js';
 import { loadSettings, saveSettings } from './player/settings.js';
 
@@ -905,8 +905,8 @@ function syncRaise() {
   $('powerOut').textContent = `${state.shot.power}% · ${powerToSpeed(state.shot.power).toFixed(1)} m/s`; // less of it with a steep cue
 }
 const LEVEL_FOR = 10 / DEG; // rad the aim may turn before it counts as another shot
-let unfolded = null; // which slider beside the play bar is unfolded: 'lift' | 'raise' | null
-for (const id of ['lift', 'raise']) $(`${id}Toggle`).addEventListener('click', () => { unfolded = unfolded === id ? null : id; syncPlayBar(); });
+let unfolded = null; // which slider beside the play bar is unfolded: 'lift' | 'raise' | 'eye' | null
+for (const id of ['lift', 'raise', 'eye']) $(`${id}Toggle`).addEventListener('click', () => { unfolded = unfolded === id ? null : id; syncPlayBar(); });
 
 /** Hold the playing cue steeper (degrees); under the least slope it goes back to lying as flat as it can. */
 function setRaise(deg) {
@@ -1256,7 +1256,7 @@ const ray = new THREE.Raycaster();
 const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -R);
 const ndc = new THREE.Vector2();
 const hit = new THREE.Vector3();
-const pointers = new Set();
+const pointers = new Map(); // id -> { x, y, touch }: fingers and buttons down on the table
 let drag = null;
 
 function tablePoint(e) {
@@ -1399,8 +1399,12 @@ el.addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return;
   if (state.phase === 'grip') { if (e.pointerId !== drag?.pointer) cancelGrip(); return; } // a second finger lets go
   if (state.phase !== 'aim') return;
-  pointers.add(e.pointerId);
-  if (pointers.size > 1) { endDrag(); return; }
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, touch: e.pointerType === 'touch' });
+  if (pointers.size > 1) {
+    endDrag();
+    if (pointers.size === 2 && canStep() && [...pointers.values()].every((q) => q.touch)) drag = { kind: 'pinch', apart: fingersApart(), away: distanceNow() };
+    return;
+  }
   el.setPointerCapture(e.pointerId);
   const p = tablePoint(e);
   const g = state.game;
@@ -1434,7 +1438,12 @@ el.addEventListener('pointerdown', (e) => {
   else if (p) { drag = { kind: 'aim' }; aimAt(p); }
 });
 
+const fingersApart = () => { const [p, q] = pointers.values(); return Math.max(20, Math.hypot(p.x - q.x, p.y - q.y)); };
+
 el.addEventListener('pointermove', (e) => {
+  const at = pointers.get(e.pointerId);
+  if (at) { at.x = e.clientX; at.y = e.clientY; }
+  if (drag?.kind === 'pinch') { stepTo(drag.away * (drag.apart / fingersApart())); return; }
   if (!drag) {
     if (e.pointerType === 'mouse') el.style.cursor = mayPlaceCue() && overCue(e) ? 'grab' : state.cheek ? 'crosshair' : '';
     return;
@@ -1479,17 +1488,16 @@ el.addEventListener('dblclick', () => { if (state.view === 'player' && state.sta
 el.addEventListener('wheel', (e) => {
   if (state.view !== 'player') return; // elsewhere the wheel zooms
   e.preventDefault();
-  const px = e.deltaY * (e.deltaMode === 1 ? 16 : 1);
+  const px = (e.deltaY || e.deltaX) * (e.deltaMode === 1 ? 16 : 1) * (e.ctrlKey ? 5 : 1); // Shift turns the wheel sideways; ctrl marks two fingers pinching a trackpad
   const notch = Math.max(-60, Math.min(60, px));
-  if (state.stance === 'standing') stepTo(state.away + notch * 0.002);
-  else bend(-notch * 0.001);
+  if (e.shiftKey) bend(-notch * 0.001);
+  else stepBy(notch / 60, 0.12);
 }, { passive: false });
 
 // ---------- Playing as the player ----------
 const TURN = 0.0028; // rad per px, looking around while standing
 const FINE = 0.0003; // rad per px, shifting the aim when down on the cue
 const STEP_PACE = 0.8; // m/s, stepping in or back behind the shot
-const BEND_PACE = 0.6; // of the whole way from lowest to highest, per second
 const TAP = 6; // px a finger may wander and still be a tap
 const DECIDE = 8; // px before a drag on the cue is taken for aiming (sideways) or for a stroke (back)
 const STROKE_KEY = 'KeyF';
@@ -1532,18 +1540,28 @@ function changeStance(stance, instant = false) {
 /** Lower the head over the cue (-) or raise it (+). The level is kept for the next shots; a steep cue only blocks it. */
 function bend(delta) {
   if (state.view !== 'player' || state.stance !== 'down' || state.phase !== 'aim') return;
-  setCrouch(Math.max(settings.crouch, body.crouchLimit) + delta);
+  setCrouch(Math.max(settings.crouch, body.crouchLimit(settings.reach)) + delta);
 }
 /** Wheel, keys and slider alike. Going lower than the cue lets the head go is refused, not stored up. */
 function setCrouch(want) {
-  const least = body.crouchLimit;
+  const least = body.crouchLimit(settings.reach);
   if (want < least - 1e-3) tellBlocked();
   if (want <= least && settings.crouch <= least) return;
   changeSetting('crouch', Math.max(least, Math.min(1, want)));
 }
-/** Standing: closer to the cue ball or further back, staying on the shot line. */
+const canStep = () => state.view === 'player' && state.stance !== 'walking' && state.phase === 'aim';
+const distanceNow = () => (state.stance === 'down' ? settings.reach : Math.max(state.away, body.nearLimit));
+/** Closer to the cue ball (-) or further back (+) by a share of `stride`, the metres it takes when standing. */
+const stepBy = (share, stride) => stepTo(distanceNow() + share * stride * (state.stance === 'down' ? 0.5 : 1));
+/** Closer to the cue ball or further back, staying on the shot line: on foot when standing, with the head when down on the cue. */
 function stepTo(want) {
-  if (state.view !== 'player' || state.stance !== 'standing' || state.phase !== 'aim') return;
+  if (!canStep()) return;
+  if (state.stance === 'down') {
+    if (body.beside) { toast('Cơ dựng gần thẳng đứng nên chỉ đứng được cạnh cơ', 1800); return; }
+    const reach = Math.max(REACH.near, Math.min(REACH.far, want));
+    if (reach !== settings.reach) changeSetting('reach', reach); // kept for the next shots, like the crouch
+    return;
+  }
   const least = body.nearLimit;
   if (want < least - 1e-3 && least > STEP.near) toast('Cơ đang dựng nên không bước vào gần hơn được', 1800);
   state.away = Math.max(least, Math.min(STEP.far, want));
@@ -1788,15 +1806,15 @@ function syncPlayBar() {
   const walking = state.stance === 'walking';
   const hold = settings.space === 'hold';
   $('playBar').hidden = !on;
-  $('crouchBox').hidden = !on || walking || (down && body.crouchLimit >= 1); // upright beside a steep cue there is nothing to choose
-  $('crouch').hidden = !down;
-  $('step').hidden = down;
-  $('crouchTop').textContent = down ? 'Mắt cao' : 'Xa';
-  $('crouchEnd').textContent = down ? 'Mắt thấp' : 'Gần';
+  $('crouchBox').hidden = !on || walking || (down && body.beside); // upright beside a steep cue there is nothing to choose
+  const span = down ? REACH : STEP;
+  $('step').min = span.near;
+  $('step').max = span.far;
   $('raiseCard').hidden = !on || walking;
   $('raiseToggle').hidden = state.jump; // the jump cue has its own slider
-  const open = unfolded === 'raise' && state.jump ? null : unfolded;
-  for (const id of ['lift', 'raise']) {
+  $('eyeToggle').hidden = !down || body.crouchLimit(settings.reach) >= 1;
+  const open = unfolded && $(`${unfolded}Toggle`).hidden ? null : unfolded;
+  for (const id of ['lift', 'raise', 'eye']) {
     $(`${id}Mini`).hidden = open !== id;
     $(`${id}Toggle`).setAttribute('aria-expanded', String(open === id));
   }
@@ -1821,8 +1839,8 @@ function syncPlayBar() {
     : walking
       ? `${place}Kéo: nhìn quanh · ${noKeys() ? 'Mũi tên' : 'W A S D'}: bước đi · Chạm vào bi: tới sau cú đánh đó${noKeys() ? '' : ' · C: cúi xuống'}`
     : down
-      ? hardPlace() ?? `${place}Kéo ngang: chỉnh hướng · Kéo về rồi đẩy tới: đánh${noKeys() ? '' : ' · ↑ ↓: cầu tay cao, thấp · Q E: dựng cơ · W S: mắt thấp, cao · C: đứng dậy'}`
-      : `${place}Kéo: nhìn quanh · Chạm vào bi: quay về phía bi${noKeys() ? '' : ' · A D: chỉnh hướng · W S: lại gần, lùi ra · V: đi quanh bàn · C: cúi xuống'}`;
+      ? hardPlace() ?? `${place}Kéo ngang: chỉnh hướng · Kéo về rồi đẩy tới: đánh${noKeys() ? ' · Chụm hai ngón: xa, gần' : ' · W S: lại gần, lùi ra · ↑ ↓: cầu tay · Shift ↑ ↓: mắt · Q E: dựng cơ · C: đứng dậy'}`
+      : `${place}Kéo: nhìn quanh · Chạm vào bi: quay về phía bi${noKeys() ? ' · Chụm hai ngón: xa, gần' : ' · A D: chỉnh hướng · W S: lại gần, lùi ra · V: đi quanh bàn · C: cúi xuống'}`;
   const busy = state.phase !== 'aim' && state.phase !== 'charge'; // a button held down must stay alive to be let go
   $('shoot').disabled = $('shootMini').disabled = busy;
   $('stance').disabled = $('roam').disabled = shotLocked() || state.phase === 'replay';
@@ -1863,7 +1881,10 @@ function changeSetting(key, value) {
   if (key === 'ghost') applyCueGhost();
   syncSettings();
   syncUI();
-  if (key === 'crouch') return; // only the eye moves
+  if (key === 'crouch' || key === 'reach') { // only the eye moves
+    if ($('eyeToggle').hidden !== (state.stance !== 'down' || body.crouchLimit(settings.reach) >= 1)) syncPlayBar();
+    return;
+  }
   syncPlayBar();
   state.dirty = true; // bridge and hand are chosen again
 }
@@ -1915,7 +1936,7 @@ const toggleStance = () => changeStance(state.stance === 'down' ? 'standing' : '
 $('stance').addEventListener('click', toggleStance);
 const toggleRoam = () => changeStance(state.stance === 'walking' ? 'standing' : 'walking');
 $('roam').addEventListener('click', toggleRoam);
-$('crouch').addEventListener('input', (e) => setCrouch(Number(e.target.value)));
+$('eyeMini').addEventListener('input', (e) => setCrouch(Number(e.target.value)));
 $('step').addEventListener('input', (e) => stepTo(Number(e.target.value)));
 // Walking by touch: the arrows stand in for the keys while they are held.
 for (const b of document.querySelectorAll('#walkPad button')) {
@@ -1979,7 +2000,12 @@ addEventListener('keydown', (e) => {
   }
   else if (code === 'ArrowLeft') { nudge(e.shiftKey ? 1 : 0.1); e.preventDefault(); }
   else if (code === 'ArrowRight') { nudge(e.shiftKey ? -1 : -0.1); e.preventDefault(); }
-  else if ((code === 'ArrowUp' || code === 'ArrowDown') && !e.target.matches?.('input')) { e.preventDefault(); if (state.view === 'player' && state.stance === 'walking') toast('Đang đi quanh bàn. Bấm V để quay lại rồi chỉnh cầu tay.', 1800); else liftBridge(code === 'ArrowUp' ? 1 : -1); }
+  else if ((code === 'ArrowUp' || code === 'ArrowDown') && !e.target.matches?.('input')) {
+    e.preventDefault();
+    if (e.shiftKey) bend(code === 'ArrowUp' ? 0.05 : -0.05);
+    else if (state.view === 'player' && state.stance === 'walking') toast('Đang đi quanh bàn. Bấm V để quay lại rồi chỉnh cầu tay.', 1800);
+    else liftBridge(code === 'ArrowUp' ? 1 : -1);
+  }
   else if (code === 'KeyQ' || code === 'KeyE') raiseByKey(code === 'KeyE' ? 1 : -1);
   else if (code === 'KeyV') { if (state.view !== 'player') setView('fps'); toggleRoam(); }
   else if (code === 'KeyX') chalkUp();
@@ -1988,6 +2014,7 @@ addEventListener('keydown', (e) => {
   else if (code === 'KeyM') setShow('cheek', !state.show.cheek);
   else if (code === 'KeyL' && !state.lesson) chooseAssist({ off: 'aim', aim: 'full', full: 'off' }[state.lines]);
   else if (['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].includes(code)) setView(['persp', 'top', 'cue', 'fps', 'cheek'][Number(code.slice(5)) - 1]);
+  else if ((code === 'KeyW' || code === 'KeyS') && typedKey(e) !== undefined && canStep()) stepBy(code === 'KeyS' ? 1 : -1, 0.1); // the input method lets go at once: one step per press
   else keys.add(code);
 });
 addEventListener('keyup', (e) => {
@@ -2662,10 +2689,13 @@ function cueShown() {
 const held = (code) => (keys.has(code) ? 1 : 0);
 /** The sliders show where the head really is, which a steep cue may keep higher or further off than the player asked for. */
 function syncHead() {
-  for (const [id, asked, least] of [['crouch', settings.crouch, body.crouchLimit], ['step', state.away, body.nearLimit]]) {
-    const now = Number(Math.max(asked, least).toFixed(2));
+  const { crouch, reach } = settings;
+  for (const [id, at] of [['eyeMini', Math.max(crouch, body.crouchLimit(reach))], ['step', distanceNow()]]) {
+    const now = Number(at.toFixed(2));
     if (Number($(id).value) !== now) $(id).value = now;
   }
+  const high = `${Math.round(body.eyeHeight(crouch, reach) * 100)} cm`;
+  if ($('eyeMiniOut').textContent !== high) $('eyeMiniOut').textContent = high;
 }
 
 function moveCamera(dt) {
@@ -2678,9 +2708,8 @@ function moveCamera(dt) {
   const away = held('KeyS') - held('KeyW'); // W brings the eye closer in every view, S takes it away
   if (state.view === 'player') {
     if (state.stance === 'walking') body.roam.walk(dt, held('KeyD') - held('KeyA'), -away);
-    else if (away && state.stance === 'down') bend(away * BEND_PACE * dt);
-    else if (away) stepTo(state.away + away * STEP_PACE * dt);
-    body.look(dt, { stance: state.stance, fov: settings.fov, pitch: state.pitch, crouch: settings.crouch, away: state.away, frozen: drag?.kind === 'ball' && !drag.rising, still: reducedMotion.matches });
+    else if (away) stepBy(away * dt, STEP_PACE);
+    body.look(dt, { stance: state.stance, fov: settings.fov, pitch: state.pitch, crouch: settings.crouch, away: state.away, reach: settings.reach, frozen: drag?.kind === 'ball' && !drag.rising, still: reducedMotion.matches });
     syncHead();
     if (drag?.rising) { camera.updateMatrixWorld(); keepGrasp(); drag.rising = body.walking; }
   } else if (state.view === 'cheek') {
