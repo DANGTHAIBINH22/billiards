@@ -41,6 +41,7 @@ $$\frac{v_{bi}}{v_{cơ}} = \frac{1+e}{1 + m/M + 2{,}5\,r^2}$$
 | Bi lăn vuông góc vào băng | Còn 0,818 tốc độ, gần như không đổi từ 0,28 đến 3,5 m/s | Đo (snooker) (*) | DD/physics_articles/ajp_09_hsv_article.pdf |
 | Xoáy ngang 1/3, 2/3, tối đa; đánh thẳng qua bàn | Bật lệch khoảng 1, 2, 3 điểm | Quy tắc | DD/faq/bank-kick/effects/ |
 | Kick một băng, bi lăn, không phê | Đường 2-1 về lỗ góc tới khoảng 5 điểm; từ 6 điểm bắt đầu dài, ở 9 điểm phải bù ngắm 1/3 điểm | Quy tắc, thử trên bàn | DD/bd_articles/2010/june10.pdf, DD/bd_articles/2024/jan24.pdf |
+| Bi lăn chậm vào băng ở 10 / 20 / 30 / 40 / 50 / 60 / 70 / 80° (tính từ băng), không phê | Hướng khi đã lăn lại: 3,5 / 8,4 / 16,9 / 25,2 / 35,7 / 48,7 / 64,1 / 75,5° | Đo | DD/technical_proofs/new/TP_B-11.pdf |
 | Kick ba băng, phê thuận (corner-5) | Băng 3 = số cơ − số băng 1; tốc độ và lượng phê ít ảnh hưởng tới điểm này | Quy tắc, thử trên bàn | DD/bd_articles/2010/nov10.pdf, dec10.pdf, 2011/jan11.pdf |
 | Bi cái lăn cắt 1/4, 1/2, 3/4 bi | Lệch 27°, 34°, 27° | Tính | DD/faq/30-90-rules/30-degree-rule/ |
 | Throw lớn nhất thường gặp | Khoảng 5°, trần khoảng 7° | Đo, tính | DD/faq/throw/maximum/ |

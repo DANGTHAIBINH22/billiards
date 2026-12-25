@@ -79,6 +79,7 @@ Duyệt: theo `/goal` ngày 2026-12-25, người dùng yêu cầu làm liên t�
 | AC23 | R10 | Có bài học dạy bù độ lệch do ma sát: cú khởi đầu không đạt, cú mẫu đạt và không nằm sát mép |
 | AC24 | R11 | Hướng bi cái khi trô và khi áp phê khớp quy tắc chia ba và các bài về bạt, cong; người chơi thấy hướng cuối của bi cái |
 | AC25 | R11 | Xoáy truyền sang bi mục tiêu khớp mức tối đa của nguồn, và làm cú bank đổi hướng đúng chiều |
+| AC26 | R8 | Bi lăn vào băng ở góc xiên bật ra gần góc đo được (lệch không quá 1,5° tới 30°, 5,5° ở 40–60°); đường kick từ 6 điểm trở đi dài dần, đường 9 tới 4,5 dài khoảng 2/3 điểm |
 | AC14 | tất cả | 10 bài học vẫn giải được bằng cú mẫu; toàn bộ test đạt; không lỗi console ở 1440 và 375 |
 
 ## 3. Thiết kế
@@ -113,7 +114,7 @@ Duyệt: theo `/goal` ngày 2026-12-25, người dùng yêu cầu làm liên t�
 | Góc nhận của lỗ góc từ vị trí bi cánh | 5,5–6,5° | 4,9–6,5° |
 | Góc nhận của lỗ giữa | 9,5–10,6° | 7,4–9° |
 | 9 bi xếp cao, bi 1 vào lỗ giữa: độ dày chạm bi 1 | 0,425–0,575 | 0,45–0,55 |
-| 9 bi xếp thấp, bi 1 một băng về góc đầu bàn: độ dày | 0,575–0,6 | 0,70–0,72 |
+| 9 bi xếp thấp, bi 1 một băng về góc đầu bàn: độ dày | 0,575–0,6 | 0,64–0,68 (mục 25; nguồn: khoảng 2/3 bi) |
 | 9 bi xếp thấp, bi 1 vào lỗ giữa: độ dày | 0,9 | 0,85–0,875 |
 | Phá thẳng, bi cái đứng giữa bàn | phá từ sát băng, điểm chạm +0,12R | phá từ giữa, +0,2R, đúng ở 7–10 m/s |
 | Massé: hụt so với hướng Coriolis do bạt | dưới 4° | dưới 7° |
@@ -129,7 +130,7 @@ Duyệt: theo `/goal` ngày 2026-12-25, người dùng yêu cầu làm liên t�
 - Mục 6.7: bi 10 chỉ thắng khi là bi cuối cùng và đúng lỗ đã gọi.
 
 ## 5. Verification
-Toàn bộ test: 408 đạt, 0 lỗi, không còn mục `todo`.
+Toàn bộ test: 411 đạt, 0 lỗi, không còn mục `todo`.
 
 | AC | Kết quả | Bằng chứng |
 |---|---|---|
@@ -148,6 +149,7 @@ Toàn bộ test: 408 đạt, 0 lỗi, không còn mục `todo`.
 | AC15 | PASS | `tests/stance.test.js` ở 45–85°, hai tay; ảnh trình duyệt ở 60°, 82°, đứng 50°, tay trái 65° |
 | AC16 | PASS | `tests/stance.test.js`; trong trình duyệt: phím W S, lăn chuột, thanh Xa/Gần, giữ chỗ khi cúi rồi đứng |
 | AC25 | PASS | `tests/reality.test.js` |
+| AC26 | PASS | `tests/reality.test.js`; 13 bài học chơi trong trình duyệt |
 | AC24 | PASS | `tests/reality.test.js`, `tests/aim.test.js`; xem trong trình duyệt ở 1440×900 |
 | AC23 | PASS | `tests/lesson.test.js` (bài `lech-do-ma-sat`); đánh thử trong trình duyệt ở 1440×900, xem ở 375×812 |
 | AC22 | PASS | `tests/reality.test.js`, `tests/aim.test.js`; xem trong trình duyệt ở 1440×900 |
@@ -180,7 +182,7 @@ Toàn bộ test: 408 đạt, 0 lỗi, không còn mục `todo`.
 Chưa kiểm: điện thoại thật (máy phát triển chưa cài Xcode nên không có iPhone Simulator), trình đọc màn hình, và nghe thử tiếng trượt cơ.
 
 ## 6. Còn khác thực tế
-- Kick một băng ở góc rất rộng (đường 9 tới 4,5): bàn thật đi dài thêm khoảng 2/3 điểm, game gần như về đúng góc. Đã dò khoảng 2.800 bộ hằng số (độ nảy, ma sát băng, chiều cao mép băng, ma sát nỉ lúc va) và cả ma sát giảm theo góc: không bộ nào khớp chỗ này mà không làm sai số đo khác. Số 2/3 điểm cũng chỉ đến từ một bàn. Đo thêm theo loại nỉ ở 1,2–1,6 m/s, đường 9 tới 4,5: nỉ chậm dài 0,3 điểm, nỉ vừa về đúng góc, nỉ nhanh ngắn 0,1–0,2 điểm. Vậy một bàn nỉ chậm giải thích được khoảng một nửa chỗ lệch; nguồn không ghi loại nỉ.
+- Kick một băng ở góc rất rộng: đã sửa, xem mục 25. Góc bật ngay lúc rời băng vẫn đứng hơn số đo 5–9° khi vào băng ở 20–60°.
 - Chạm hai lần: mức hãm cơ là giả định (mục 11).
 - Một video nói phá 9 bi xếp thấp phải chạm 2/3 bi thì bi cánh mới vào. Engine cho vào khi chạm gần trọn bi, đúng như Billiards Digest 1/2021 ("square hit"). Nguồn đăng báo được chọn; hai mục `todo` cũ đã thay bằng test theo nguồn này.
 - Khi mọi bi hợp lệ đều nằm sau vạch đầu, WPA 1.6 cho xin đặt lại một bi; game chưa có.
@@ -199,7 +201,7 @@ Chưa kiểm: điện thoại thật (máy phát triển chưa cài Xcode nên k
 
 Test cũ về trô và cule đo hướng ngay sau va chạm, lúc đó hai bên như nhau. Khác biệt chỉ hiện ra trên đường bi lăn.
 
-Phá sát băng, chạm trên tâm 0,05–0,08R (khoảng 1,5–2 mm): bi cái bật lại rồi dừng ở nửa giữa bàn trong ít nhất 5/6 chỗ đặt bi ở 6–8 m/s, và 4/6 ở 9 m/s. Đúng câu "slight topspin" của Billiards Digest. Lượt đo đầu quét cách nhau 0,1R nên bỏ sót vùng này.
+Phá sát băng, chạm trên tâm 0,05–0,08R (khoảng 1,5–2 mm): bi cái bật lại rồi dừng ở nửa giữa bàn trong ít nhất 5/6 chỗ đặt bi ở 6–9 m/s. Đúng câu "slight topspin" của Billiards Digest. Lượt đo đầu quét cách nhau 0,1R nên bỏ sót vùng này.
 
 ## 8. Trượt cơ tính từ cơ học
 Không tìm được số đo, nên tốc độ và hướng bi được suy ra thay cho mức 55% đặt sẵn. Khi đầu tẩy trượt, lực nằm trên mép nón ma sát quanh đường nối điểm chạm với tâm bi:
@@ -323,7 +325,7 @@ Trước đây chưa từng so với nguồn. Đối chiếu với các hệ đ�
 
 | Đường | Hệ nói | Game (phê 80%) | Game (phê 50%) |
 |---|---|---|---|
-| 5 − 3 | 2 | 2,3 | 1,9 |
+| 5 − 3 | 2 | 2,3 | 2,1 |
 | 5 − 2 | 3 | 3,0 | 2,7 |
 | 4,5 − 1,5 | 3 | 3,0 | 2,7 |
 | 4 − 1 | 3 | 3,0 | 2,7 |
@@ -503,3 +505,43 @@ Nguyên nhân: mỗi bước đều kiểm miệng lỗ, va chạm và ma sát c
 Khi bi cái đã lăn, phần truyền chỉ còn 2–9%. Vậy muốn bẻ góc bank bằng phê thì bi cái phải còn trượt lúc chạm.
 
 Nguồn: Billiards Digest [3/2007](https://drdavepoolinfo.com/bd_articles/2007/march07.pdf), [TP A.27](https://drdavepoolinfo.com/technical_proofs/new/TP_A-27.pdf), [truyền xoáy](https://drdavepoolinfo.com/faq/throw/spin-transfer/).
+
+## 25. Bi vào băng ở góc xiên
+
+Mục 6 từng ghi chỗ lệch của kick góc rộng chỉ có một số từ một bàn, nên chưa sửa. Lần này tìm thêm được một bảng số đo thật: Alciatore và Jewett, tháng 3/2009, quay chậm bi lăn không phê ([TP B.11](https://drdavepoolinfo.com/technical_proofs/new/TP_B-11.pdf)). Góc tính từ băng; "sau khi cong" là hướng bi khi đã lăn lại.
+
+| Góc vào | Đo được | Game trước | Game nay |
+|---|---|---|---|
+| 10° | 3,5° | 5,9° | 2,9° |
+| 20° | 8,4° | 15,9° | 8,4° |
+| 30° | 16,9° | 25,2° | 17,6° |
+| 40° | 25,2° | 33,4° | 28,2° |
+| 50° | 35,7° | 42,5° | 40,5° |
+| 60° | 48,7° | 52,7° | 52,3° |
+| 70° | 64,1° | 64,2° | 64,2° |
+| 80° | 75,5° | 76,9° | 76,9° |
+
+**Nguyên nhân:** game cho băng một độ nảy như nhau ở mọi góc. Số đo cho thấy bi càng chạy dọc băng thì bật ra càng yếu.
+
+**Sửa:** độ nảy giảm dần theo phần tốc độ dọc băng, tối đa 36%, đủ mức này khi góc vào nhỏ hơn khoảng 32°. Vào thẳng góc thì không đổi. Đây là đường cong khớp theo số đo, không phải suy ra từ cơ học.
+- Phê thuận làm bi lăn theo băng nên chỉ tính một nửa phần giảm đó. Nếu không, hệ corner-5 lệch tới 0,7–1,1 điểm.
+- Không áp dụng cho má lỗ: áp vào thì lỗ góc nhận bi mạnh rộng gần bằng bi chậm, trái số đo ở AC5.
+
+| Đường kick 2-1, bi lăn 1,5 m/s, lệch so với lỗ góc (điểm, dương là dài) | 5 | 6 | 8 | 9 |
+|---|---|---|---|---|
+| Trước | +0,02 | +0,02 | +0,01 | −0,03 |
+| Nay | +0,06 | +0,12 | +0,37 | +0,59 |
+| Nguồn | về đúng góc | hơi dài | | dài khoảng 2/3 |
+
+**Kiểm chéo, không chỉnh thêm:**
+- Kick bi nằm cách băng một viên ([BD 7/2010](https://drdavepoolinfo.com/bd_articles/2010/july10.pdf)): nguồn ăn được ở 5–35°. Ở 1 m/s, góc 25–35°: game trước chạm quá mỏng 31–41°, nay lệch 3–12°. Ở góc dưới 20° game nay chạm quá dày.
+- Corner-5 vẫn trong 0,35 điểm. Phê 50% gần hệ hơn trước: đường 5 − 2 ra 2,9 (trước 2,7).
+- Phá 9 bi xếp thấp, bi 1 một băng về góc đầu bàn: nay vào khi chạm 0,64–0,68 bi, đúng "khoảng 2/3 bi" của nguồn. Trước phải 0,70–0,72.
+- 89.000 cú ngẫu nhiên trên ba loại nỉ: không tăng năng lượng, không kẹt bi.
+
+**Còn chưa chắc:**
+- Các nguồn không khớp nhau ở góc rất nhỏ. Jewett nói cú kick gần song song giữ khoảng 70% độ dốc, bảng đo cho 35–41%.
+- Số đo chỉ có với bi chậm. Cú mạnh dùng chung đường cong này.
+- Bảng số bi ăn ở mục 9 chưa đo lại sau thay đổi này; khoảng cho phép ở AC7 vẫn đạt.
+
+**Bài học đổi theo:** `kick-ba-bang-goc-5` (bi 1 dời 6 cm về phía trái để quên phê thì vẫn trượt), `quy-tac-45-do` (cú mẫu lực 38).
