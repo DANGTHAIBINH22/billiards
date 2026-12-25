@@ -2,7 +2,7 @@
 
 | Status | Quy mô | Ngày tạo | Cập nhật | Liên quan |
 |---|---|---|---|---|
-| Done, chưa đưa lên trang thật | S | 2026-12-25 | 2026-12-25 | T-010, T-012, T-013 |
+| Done, lên trang thật 2026-12-25 20:25 | S | 2026-12-25 | 2026-12-25 | T-010, T-012, T-013 |
 
 ## 1. Bối cảnh
 Người chơi báo: "thiếu mất chức năng lùi và tiến xa gần khi ngắm bi".
