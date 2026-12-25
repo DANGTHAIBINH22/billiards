@@ -78,6 +78,7 @@ Duyệt: theo `/goal` ngày 2026-12-25, người dùng yêu cầu làm liên t�
 | AC22 | R10 | Độ lệch do ma sát giữa hai bi (throw) khớp số của Billiards Digest và hiện cho người chơi thấy |
 | AC23 | R10 | Có bài học dạy bù độ lệch do ma sát: cú khởi đầu không đạt, cú mẫu đạt và không nằm sát mép |
 | AC24 | R11 | Hướng bi cái khi trô và khi áp phê khớp quy tắc chia ba và các bài về bạt, cong; người chơi thấy hướng cuối của bi cái |
+| AC25 | R11 | Xoáy truyền sang bi mục tiêu khớp mức tối đa của nguồn, và làm cú bank đổi hướng đúng chiều |
 | AC14 | tất cả | 10 bài học vẫn giải được bằng cú mẫu; toàn bộ test đạt; không lỗi console ở 1440 và 375 |
 
 ## 3. Thiết kế
@@ -128,7 +129,7 @@ Duyệt: theo `/goal` ngày 2026-12-25, người dùng yêu cầu làm liên t�
 - Mục 6.7: bi 10 chỉ thắng khi là bi cuối cùng và đúng lỗ đã gọi.
 
 ## 5. Verification
-Toàn bộ test: 406 đạt, 0 lỗi, không còn mục `todo`.
+Toàn bộ test: 408 đạt, 0 lỗi, không còn mục `todo`.
 
 | AC | Kết quả | Bằng chứng |
 |---|---|---|
@@ -146,6 +147,7 @@ Toàn bộ test: 406 đạt, 0 lỗi, không còn mục `todo`.
 | AC13 | PASS | `tests/solo.test.js`; chạy thử cả hai chế độ trong trình duyệt |
 | AC15 | PASS | `tests/stance.test.js` ở 45–85°, hai tay; ảnh trình duyệt ở 60°, 82°, đứng 50°, tay trái 65° |
 | AC16 | PASS | `tests/stance.test.js`; trong trình duyệt: phím W S, lăn chuột, thanh Xa/Gần, giữ chỗ khi cúi rồi đứng |
+| AC25 | PASS | `tests/reality.test.js` |
 | AC24 | PASS | `tests/reality.test.js`, `tests/aim.test.js`; xem trong trình duyệt ở 1440×900 |
 | AC23 | PASS | `tests/lesson.test.js` (bài `lech-do-ma-sat`); đánh thử trong trình duyệt ở 1440×900, xem ở 375×812 |
 | AC22 | PASS | `tests/reality.test.js`, `tests/aim.test.js`; xem trong trình duyệt ở 1440×900 |
@@ -487,3 +489,17 @@ Mỗi lần đổi hướng ngắm, game chạy thử cả cú đánh để vẽ
 Cả khung hình khi đang ngắm (chưa tính phần vẽ của card đồ họa) còn khoảng 5,5–7,5 ms trong trình duyệt.
 
 Nguyên nhân: mỗi bước đều kiểm miệng lỗ, va chạm và ma sát cho cả những bi ở giữa bàn hoặc đang đứng yên. Giờ `js/physics.js` bỏ qua các phép kiểm chắc chắn không cho kết quả gì. Vật lý không đổi: 4.000 cú ngẫu nhiên và các cú phá mọi loại khuôn cho kết quả trùng khít bản cũ từng con số. Chưa đo trên điện thoại thật.
+
+## 25. Xoáy truyền sang bi mục tiêu
+
+Đo để đối chiếu, **không chỉnh hằng số nào**.
+
+| Mốc | Nguồn | Game |
+|---|---|---|
+| Phần xoáy ngang truyền sang, tối đa | $5/14 = 35{,}7\%$ (tính) | 35,3% |
+| Bi mục tiêu nhận nhiều xoáy nhất | Đánh nhẹ, khoảng 50% phê | 1 m/s, 40–60% phê |
+| Đánh thẳng vào bi với phê trái, bank ngang bàn | Bi về lệch phải, đánh nhẹ tới vừa | Lệch phải 0,45–0,7 điểm ở 2 m/s, 25–50% phê (nguồn không cho số) |
+
+Khi bi cái đã lăn, phần truyền chỉ còn 2–9%. Vậy muốn bẻ góc bank bằng phê thì bi cái phải còn trượt lúc chạm.
+
+Nguồn: Billiards Digest [3/2007](https://drdavepoolinfo.com/bd_articles/2007/march07.pdf), [TP A.27](https://drdavepoolinfo.com/technical_proofs/new/TP_A-27.pdf), [truyền xoáy](https://drdavepoolinfo.com/faq/throw/spin-transfer/).

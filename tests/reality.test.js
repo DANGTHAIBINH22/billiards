@@ -381,3 +381,34 @@ test('T-012.AC24 side spin: a draw shot holds the squirt line longer, then swerv
   assert.ok(off(5, follow, 0.4) > 1, 'squirt still rules');
   assert.ok(off(1.3, draw, 2) < 0 && off(1.3, follow, 2) > 0.4, 'long and soft: only the draw shot crosses the aim');
 });
+
+// ---------- Spin handed to the object ball: Billiards Digest, March 2007, and TP A.27 ----------
+test('T-012.AC25 a full hit hands over at most 5/14 of the side spin, and the object ball gets most of it near half english, softly', () => {
+  const handed = (v, side) => {
+    const [cue, obj] = [createBall(0, -2 * R - 0.002, 0), createBall(1, 0, 0)];
+    Object.assign(cue, { vx: v, wz: (2.5 * v * side) / R });
+    for (let t = 0; t < 0.02 + 0.004 / v; t += 1 / 7680) stepWorld([cue, obj], 1 / 7680, [], t);
+    return { share: -obj.wz / ((2.5 * v * side) / R), spin: (-obj.wz * R) / v };
+  };
+  for (const v of [1, 2, 4]) between(handed(v, 0.125).share, 0.33, 5 / 14, `a quarter of the spin at ${v} m/s`); // 35.7 %
+  for (const v of [1, 2, 4]) for (const side of [0.05, 0.25, 0.5]) assert.ok(handed(v, side).share <= 5 / 14 + 1e-3, `${side} at ${v} m/s`);
+  const most = [...Array(26).keys()].map((i) => i / 50).sort((p, q) => handed(1, q).spin - handed(1, p).spin)[0];
+  between(most * 200, 40, 60, 'percent of english that hands over most');
+  assert.ok(handed(1, 0.25).spin > 2 * handed(4, 0.25).spin, 'less when hit hard');
+});
+
+test('T-012.AC25 a straight bank hit full with left side comes back to the right', () => {
+  const back = (side) => {
+    const [cue, obj] = [createBall(0, -0.6, -0.15 - 2 * R), createBall(1, -0.6, -0.1)];
+    Object.assign(cue, { vy: 2, wz: (5 * side) / R });
+    const ev = [];
+    const bounces = () => ev.filter((e) => e.type === 'cushion' && e.id === 1);
+    for (let t = 0; t < 12 && bounces().length < 2; t += 1 / 960) {
+      stepWorld([cue, obj], 1 / 960, ev, t);
+      if (obj.vy !== 0) cue.active = false; // out of the way
+    }
+    return (bounces()[1].x + 0.6) / DIAMOND;
+  };
+  between(back(0), -0.02, 0.02, 'no side');
+  assert.ok(back(-0.2) > 0.3, `${back(-0.2)} diamonds to the right`); // the source gives the way it goes, no number
+});
