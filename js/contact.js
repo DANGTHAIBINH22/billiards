@@ -171,6 +171,7 @@ export function resolveContact(balls, i, j, c) {
     const [avx, avy] = vel(balls[rec.ia]);
     const [bvx, bvy] = vel(balls[rec.ib]);
     rec.after = { ax: avx, ay: avy, bx: bvx, by: bvy };
+    rec.spin = [rec.ia, rec.ib].map((n) => [balls[n].wx, balls[n].wy]); // what bends each path until the ball rolls
     delete rec.ia;
     delete rec.ib;
   }

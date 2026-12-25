@@ -1,0 +1,15 @@
+{
+  "v": 1,
+  "id": "lech-do-ma-sat",
+  "title": "Cắt bi khi đứng bi: ngắm mỏng hơn",
+  "prompt": "Đưa bi 1 vào lỗ góc trên-phải và cho bi cái dừng trong vòng tròn nét đứt. Cú khởi đầu ngắm đúng má 1/2 bi, đầu cơ hạ dưới tâm để bi cái trượt tới. Bi 1 trượt lỗ vì ma sát giữa hai bi kéo nó lệch dày hơn khoảng 4°. Giữ nguyên điểm chạm và lực, chỉnh hướng cơ mỏng hơn, chỉ khoảng 0,4° sang phải (từ má 1/2 còn 3/8 bi). Đánh giữa bi thì bi 1 dễ vào, nhưng bi cái chạy sai chỗ.",
+  "balls": [
+    { "id": 0, "x": 0.279, "y": -0.027 },
+    { "id": 1, "x": 0.8, "y": 0.15 }
+  ],
+  "shot": { "angle": 15.78, "power": 30, "a": 0, "b": -0.25 },
+  "demo": { "angle": 15.38, "power": 30, "a": 0, "b": -0.25 },
+  "goal": { "noScratch": true, "pot": [{ "ball": 1, "pocket": 3 }], "cueZone": { "x": 0.92, "y": -0.53, "r": 0.2 } },
+  "lines": "aim",
+  "view": "top"
+}

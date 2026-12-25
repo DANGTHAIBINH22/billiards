@@ -81,6 +81,33 @@ test('cue-rail goal counts the cue ball\'s cushions only', () => {
   assert.equal(res([hit(0), hit(1), hit(0)]).pass, true);
 });
 
+test('T-012.AC21 a kick goal wants those rails, in that order, before the first ball', () => {
+  const goal = { noScratch: false, railsFirst: ['top', 'right'] };
+  const top = { type: 'cushion', id: 0, x: 0.4, y: 0.606 };
+  const right = { type: 'cushion', id: 0, x: 1.241, y: 0.1 };
+  const left = { type: 'cushion', id: 0, x: -1.241, y: 0.1 };
+  const ball = { type: 'ball', a: 0, b: 1 };
+  const res = (...events) => evaluateGoal(goal, events, []);
+  assert.equal(res(top, right, ball).pass, true);
+  assert.equal(res(top, top, right, ball, left).pass, true, 'a rattle on one rail and rails after the contact do not matter');
+  assert.equal(res(ball, top, right).pass, false, 'hit straight, then two rails');
+  assert.equal(res(right, top, ball).pass, false, 'the other way round');
+  assert.equal(res(top, right).pass, false, 'no ball met');
+  assert.match(res(left, ball).checks[0].text, /phải qua băng trên, phải rồi mới chạm bi \(đã qua băng trái\)/);
+  assert.match(res(ball).checks[0].text, /chưa chạm băng nào trước đó/);
+});
+
+test('T-012.AC21 the kick lessons cannot be passed round another rail', () => {
+  const sc = validateScenario(JSON.parse(readFileSync(new URL('kick-mot-bang-2-1.json', DIR), 'utf8')));
+  // Off the left end rail, and off the near long rail: both used to count.
+  for (const [angle, power] of [[-176.5, 28], [-83, 36]]) {
+    const shot = { ...sc.shot, angle, power };
+    const [slope] = slopes(ballsOf(sc), angle * RAD, shot);
+    assert.equal(play({ ...sc, goal: { firstContact: 1, cueRails: 1, noScratch: true } }, shot, slope).pass, true, 'it does reach ball 1');
+    assert.equal(play(sc, shot, slope).pass, false, `${angle}`);
+  }
+});
+
 test('lessons/index.json lists every lesson exactly once, with its real title', () => {
   const index = JSON.parse(readFileSync(new URL('index.json', DIR), 'utf8'));
   const listed = index.groups.flatMap((g) => g.lessons);

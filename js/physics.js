@@ -106,6 +106,7 @@ export const FACINGS = KNUCKLES.map(({ x, y }) => {
 const FACING_LENGTH = 0.09; // m, past the edge of the hole
 
 const STOP_SPEED = 0.002;
+const atRest = (b) => b.vx === 0 && b.vy === 0 && b.vz === 0;
 
 export function createBall(id, x = 0, y = 0) {
   return { id, x, y, z: 0, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, fall: 0, active: true };
@@ -293,10 +294,10 @@ function advance(b, dt, events, tNow) {
     advance(b, dt - t, events, tNow + t);
     return;
   }
-  let t = dt;
+  let t = atRest(b) && b.wx === 0 && b.wy === 0 ? 0 : dt; // a ball at rest only loses its side spin
   const ux = b.vx - R * b.wy;
   const uy = b.vy + R * b.wx;
-  const um = Math.hypot(ux, uy);
+  const um = t > 0 ? Math.hypot(ux, uy) : 0;
 
   if (um > 1e-4) {
     const mg = PARAMS.muSlide * G;
@@ -471,9 +472,10 @@ function nextEvent(balls, span) {
   for (let i = 0; i < balls.length; i++) {
     const A = balls[i];
     if (!A.active) continue;
+    const still = atRest(A);
     for (let j = i + 1; j < balls.length; j++) {
       const B = balls[j];
-      if (!B.active) continue;
+      if (!B.active || (still && atRest(B))) continue;
       const tau = meets(B.x - A.x, B.y - A.y, B.z - A.z, B.vx - A.vx, B.vy - A.vy, B.vz - A.vz, 2 * R, span);
       if (tau !== Infinity) offer(tau, { i, j });
     }
@@ -557,7 +559,7 @@ function contactWindow(balls, hit, events, t) {
     tMax: PARAMS.contactMax,
   });
   if (!events) return;
-  for (const c of contacts) events.push({ type: 'ball', t, a: c.a, b: c.b, ax: c.ax, ay: c.ay, bx: c.bx, by: c.by, air: c.air, before: c.before, after: c.after });
+  for (const c of contacts) events.push({ type: 'ball', t, a: c.a, b: c.b, ax: c.ax, ay: c.ay, bx: c.bx, by: c.by, air: c.air, before: c.before, after: c.after, spin: c.spin });
 }
 
 /** Safety net: a ball that got past the nose line without an event (it was put there, or came down there) goes back. */
@@ -601,9 +603,15 @@ function overHole(b, p, events, t) {
   b.vy -= k * dy;
 }
 
+// Further in than this a ball is clear of every nose, jaw, facing and hole. The prediction runs at every move of the
+// aim, on phones too, and most balls are out here most of the time.
+const CLEAR_X = TABLE.hx - R - 2 * KNUCKLE_R;
+const CLEAR_Y = TABLE.hy - R - 2 * KNUCKLE_R;
+
 function boundaries(balls, events, t) {
   for (const b of balls) {
     if (!b.active) continue;
+    if (Math.abs(b.x) < CLEAR_X && Math.abs(b.y) < CLEAR_Y) { b.fall = 0; continue; }
     const hole = b.z < PARAMS.pocketTop ? POCKETS.find((p) => Math.hypot(b.x - p.x, b.y - p.y) < p.r) : undefined;
     if (hole) overHole(b, hole, events, t);
     else b.fall = 0;
@@ -640,7 +648,7 @@ export function stepWorld(balls, dt, events, t = 0) {
   let windows = 0;
   while (left > 1e-12) {
     let vmax = 0;
-    for (const b of balls) if (b.active) vmax = Math.max(vmax, Math.hypot(b.vx, b.vy, b.vz));
+    for (const b of balls) if (b.active && !atRest(b)) vmax = Math.max(vmax, Math.hypot(b.vx, b.vy, b.vz));
     let span = vmax * left > MAX_TRAVEL ? MAX_TRAVEL / vmax : left;
     const hit = windows < MAX_CONTACTS ? nextEvent(balls, span) : null;
     if (hit) span = refine(hit, balls, span);

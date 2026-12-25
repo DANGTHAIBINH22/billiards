@@ -39,6 +39,8 @@ Duyệt: theo `/goal` ngày 2026-12-25, người dùng yêu cầu làm liên t�
 | T-012.R7 | Đứng ngắm được lùi ra và tiến lại gần bi cái | Đo má theo khoảng cách hai bi |
 | T-012.R8 | Đường bi nhiều băng khớp các hệ đếm điểm người chơi dùng | Áp phê, kick, điều bi |
 | T-012.R9 | Phím bấm làm đúng một việc rõ ràng ở mọi tư thế, không bị bộ gõ hay phím tắt của máy làm sai | Phím Q W E R A S D F V |
+| T-012.R10 | Bi mục tiêu lệch đúng như bàn thật khi cắt, khi áp phê và khi hai bi dính nhau, và người chơi thấy được độ lệch đó | Áp phê, cú cắt |
+| T-012.R11 | Bi cái rẽ đúng như bàn thật khi trô và khi áp phê, và người chơi biết trước nó rẽ bao nhiêu | Trô, áp phê |
 
 ### 1.4 Business rules
 - **BR1** Tẩy mềm hay cứng chỉ đổi nhẹ tốc độ bi và tiếng chạm, không đổi lượng xoáy.
@@ -72,6 +74,10 @@ Duyệt: theo `/goal` ngày 2026-12-25, người dùng yêu cầu làm liên t�
 | AC18 | R8 | Ba băng, phê thuận: hệ corner-5 đúng trong 0,35 điểm; tốc độ gần như không đổi điểm tới ở băng 3 |
 | AC19 | R8 | Hai băng từ băng ngắn, phê thuận: hệ Plus đúng trong 0,5 điểm; đánh mạnh thì dài, thêm phê thì ngắn. Cú bank đánh mạnh thì ngắn lại |
 | AC20 | R9 | Phím bấm: giữ phím không bật tắt liên tục, tổ hợp Cmd/Ctrl/Alt không lọt vào game, bộ gõ Telex không làm lệch phím |
+| AC21 | R8 | Bài kick chỉ đạt khi bi cái qua đúng băng, đúng thứ tự, trước khi chạm bi |
+| AC22 | R10 | Độ lệch do ma sát giữa hai bi (throw) khớp số của Billiards Digest và hiện cho người chơi thấy |
+| AC23 | R10 | Có bài học dạy bù độ lệch do ma sát: cú khởi đầu không đạt, cú mẫu đạt và không nằm sát mép |
+| AC24 | R11 | Hướng bi cái khi trô và khi áp phê khớp quy tắc chia ba và các bài về bạt, cong; người chơi thấy hướng cuối của bi cái |
 | AC14 | tất cả | 10 bài học vẫn giải được bằng cú mẫu; toàn bộ test đạt; không lỗi console ở 1440 và 375 |
 
 ## 3. Thiết kế
@@ -122,7 +128,7 @@ Duyệt: theo `/goal` ngày 2026-12-25, người dùng yêu cầu làm liên t�
 - Mục 6.7: bi 10 chỉ thắng khi là bi cuối cùng và đúng lỗ đã gọi.
 
 ## 5. Verification
-Toàn bộ test: 390 đạt, 0 lỗi, không còn mục `todo`.
+Toàn bộ test: 406 đạt, 0 lỗi, không còn mục `todo`.
 
 | AC | Kết quả | Bằng chứng |
 |---|---|---|
@@ -140,6 +146,10 @@ Toàn bộ test: 390 đạt, 0 lỗi, không còn mục `todo`.
 | AC13 | PASS | `tests/solo.test.js`; chạy thử cả hai chế độ trong trình duyệt |
 | AC15 | PASS | `tests/stance.test.js` ở 45–85°, hai tay; ảnh trình duyệt ở 60°, 82°, đứng 50°, tay trái 65° |
 | AC16 | PASS | `tests/stance.test.js`; trong trình duyệt: phím W S, lăn chuột, thanh Xa/Gần, giữ chỗ khi cúi rồi đứng |
+| AC24 | PASS | `tests/reality.test.js`, `tests/aim.test.js`; xem trong trình duyệt ở 1440×900 |
+| AC23 | PASS | `tests/lesson.test.js` (bài `lech-do-ma-sat`); đánh thử trong trình duyệt ở 1440×900, xem ở 375×812 |
+| AC22 | PASS | `tests/reality.test.js`, `tests/aim.test.js`; xem trong trình duyệt ở 1440×900 |
+| AC21 | PASS | `tests/lesson.test.js`, `tests/scenario.test.js`; thử trong trình duyệt |
 | AC20 | PASS | `tests/keys.test.js`; thử 9 phím × 6 tư thế trong trình duyệt. Chưa thử với EVKey thật |
 | AC17, AC18, AC19 | PASS | `tests/reality.test.js`, mục 16. Trả ma sát băng về 0,3 thì test AC17 hỏng |
 | AC14 | PASS | 10 cú mẫu đạt trong trình duyệt dù cài nỉ chậm, ngọn ít bạt; 1440, 375×812, 667×375 không lỗi console |
@@ -168,7 +178,7 @@ Toàn bộ test: 390 đạt, 0 lỗi, không còn mục `todo`.
 Chưa kiểm: điện thoại thật (máy phát triển chưa cài Xcode nên không có iPhone Simulator), trình đọc màn hình, và nghe thử tiếng trượt cơ.
 
 ## 6. Còn khác thực tế
-- Kick một băng ở góc rất rộng (đường 9 tới 4,5): bàn thật đi dài thêm khoảng 2/3 điểm, game gần như về đúng góc. Đã dò khoảng 2.800 bộ hằng số (độ nảy, ma sát băng, chiều cao mép băng, ma sát nỉ lúc va) và cả ma sát giảm theo góc: không bộ nào khớp chỗ này mà không làm sai số đo khác. Số 2/3 điểm cũng chỉ đến từ một bàn.
+- Kick một băng ở góc rất rộng (đường 9 tới 4,5): bàn thật đi dài thêm khoảng 2/3 điểm, game gần như về đúng góc. Đã dò khoảng 2.800 bộ hằng số (độ nảy, ma sát băng, chiều cao mép băng, ma sát nỉ lúc va) và cả ma sát giảm theo góc: không bộ nào khớp chỗ này mà không làm sai số đo khác. Số 2/3 điểm cũng chỉ đến từ một bàn. Đo thêm theo loại nỉ ở 1,2–1,6 m/s, đường 9 tới 4,5: nỉ chậm dài 0,3 điểm, nỉ vừa về đúng góc, nỉ nhanh ngắn 0,1–0,2 điểm. Vậy một bàn nỉ chậm giải thích được khoảng một nửa chỗ lệch; nguồn không ghi loại nỉ.
 - Chạm hai lần: mức hãm cơ là giả định (mục 11).
 - Một video nói phá 9 bi xếp thấp phải chạm 2/3 bi thì bi cánh mới vào. Engine cho vào khi chạm gần trọn bi, đúng như Billiards Digest 1/2021 ("square hit"). Nguồn đăng báo được chọn; hai mục `todo` cũ đã thay bằng test theo nguồn này.
 - Khi mọi bi hợp lệ đều nằm sau vạch đầu, WPA 1.6 cho xin đặt lại một bi; game chưa có.
@@ -354,7 +364,126 @@ Người chơi báo lỗi ở các phím Q W E R A S D F V. Lỗi tìm ra và đ
 |---|---|---|---|---|
 | A D | Xoay hướng ngắm | Xoay chậm | Bước ngang | Xoay hướng ngắm |
 | W S | Lại gần, lùi ra | Hạ, nâng đầu | Tiến, lùi | Phóng to, thu nhỏ |
-| Q E | Hạ, dựng cơ | Hạ, dựng cơ | Báo phải quay lại trước | Hạ, dựng cơ |
+| Q E | Hạ, dựng cơ (cả cơ nhảy, 10–60°) | Hạ, dựng cơ | Báo phải quay lại trước | Hạ, dựng cơ |
 | F | Cúi xuống | Giữ để nắm cơ, chuột đẩy cơ | Cúi xuống | Không dùng |
 | V | Đi quanh | Đi quanh | Về chỗ đứng | Vào góc người chơi và đi quanh |
 | R | Xem lại cú vừa đánh | như bên trái | như bên trái | như bên trái |
+
+## 18. Kiểm độc lập phần băng, tay cầu, bài kick
+
+`qa-verifier` tự viết phép đo riêng, không dùng lại hàm của bộ test. AC17, AC18, AC19 đạt. 36.000 cú đánh ngẫu nhiên trên ba tốc độ nỉ: không tăng năng lượng, không NaN, không kẹt bi, dự đoán trùng với cú đánh thật.
+
+| Lỗi tìm ra | Xử lý |
+|---|---|
+| Bài kick đếm cả băng chạm sau khi trúng bi, nên đi vòng băng khác vẫn đạt | Thêm mục tiêu `railsFirst`: các băng phải chạm trước bi đầu tiên, theo thứ tự |
+| Cơ nhảy từ 42° trở lên không có tay cầm | Tay cầm trên không, ngón mở rộng hơn cho thân cơ nhảy |
+| Tay cầm trên không lún vào bi bên cạnh, sâu nhất 15 mm, 8 trên 494 thế | Tay trượt lên cán cơ tới chỗ trống; đo lại 0 trên 494 |
+
+| Gần 28°, ở thế nhiều bi, xoay ngắm làm tay đổi kiểu rồi đổi lại ngay: 2 lần trong 30.000 bước 0,1° | Tay trên không chỉ hạ xuống bàn khi chỗ đó còn vừa lúc ngắm lệch 1° mỗi bên; đo lại 0 lần |
+
+Còn để lại, vì rất hiếm và không ảnh hưởng cú đánh: hai bi kẹt sát băng có thể rung rất nhẹ trong 0,1 giây.
+
+Hai điểm cần đọc đúng về phép đo:
+- "Đánh mạnh thì dài" của hệ Plus chỉ thấy rõ ở đường 3 + 5 và 2 + 5; các đường ngắn gần như không đổi.
+- Test của AC18 và AC19 vẫn đạt khi đổi ma sát băng từ 0,2 đến 1,0. Chỉ AC17 và AC2 giữ con số 0,45.
+
+## 19. Soát cho iPhone
+
+Máy phát triển không có Xcode nên chưa chạy được trên iPhone giả lập. Phần này soát code theo cách Safari hoạt động, thử ở cỡ 375×812 và giả lập mất bộ nhớ đồ họa.
+
+| Vấn đề | Xử lý |
+|---|---|
+| Ô chọn và ô gõ chữ 13–14 px: iPhone tự phóng to trang khi chạm vào | Đặt 16 px trên màn hình cảm ứng |
+| Chạm nhanh hai lần vào nút có thể bị hiểu là phóng to | `touch-action: manipulation` cho mọi nút và ô chọn |
+| Chuyển sang ứng dụng khác, máy thu lại bộ nhớ đồ họa: quay lại thì mất ánh phản chiếu của phòng | Dựng lại ảnh phản chiếu khi được trả bộ nhớ. Lệch lớn nhất so với trước khi mất: 2,65 trên 255 nếu không sửa, 0,02 khi đã sửa |
+
+Vẫn cần thử trên điện thoại thật: âm thanh, tốc độ khung hình, vuốt từ mép màn hình.
+
+## 20. Bi lệch do ma sát (throw)
+
+Hai bi cọ vào nhau lúc chạm nên bi mục tiêu không đi đúng đường nối tâm. Phần này đo để đối chiếu, **không chỉnh hằng số nào**. Nguồn không ghi tốc độ theo m/s; ở đây lấy nhẹ = 1 mph, vừa = 3 mph, mạnh = 7 mph.
+
+| Cú đánh | Nguồn | Game |
+|---|---|---|
+| Cắt 10°, đứng bi, mọi lực | Khoảng 1,5° | 1,41–1,47° |
+| Cắt 35°, đứng bi, nhẹ | Gần 6° | 5,8° |
+| Cắt 30°, đứng bi, vừa | 4,1° | 4,6° |
+| Cắt 30°, cule hoặc trô, vừa | 0,9° | 0,95° |
+| Bi thẳng, phê 35% | 3,8° | 3,7° |
+| Bi thẳng, phê 15%, nửa cule | 1,2° | 1,3° |
+| Bi thẳng, phê 75%, đủ cule | Khoảng 1° | 1,0° |
+| Lượng phê làm bi lệch nhiều nhất, nhẹ | 50% | 55% |
+| Lượng phê để nửa bi không lệch | 40% | 38% |
+| Hai bi dính nhau, 30° (số đo thật) | 5,16° | 5,3° |
+| Cùng góc, đứng bi, không dính (số đo thật) | 4,95° | 4,75° |
+
+**Chỗ còn khác:**
+- Bảng trên lấy "vừa" = 3 mph (1,34 m/s) là đoán. Ở tốc độ đó cú cắt mỏng 60–75° lệch ít hơn biểu đồ 0,7–0,9°. Thử nhiều tốc độ thì 1,1 m/s khớp nhất với cả hai đường cong đứng bi và cule (bài tháng 10/2006): 11 điểm lệch không quá 0,65°, riêng cú cắt mỏng 0,05–0,4°. Điểm lệch nhiều nhất là cắt 30° đứng bi, game cao hơn 0,64°.
+- Bài tháng 12/2006 cho phê 25% lệch 1,8°, còn game cho 2,6°. Bài tháng 11/2006 cùng tác giả (phê 35% lệch 3,8°) và quy tắc 40% lại khớp với game, nên không chỉnh theo số tháng 12.
+
+**Hiện cho người chơi:** bảng "Phân tích cú đánh" có thêm dòng "Lệch do ma sát", ví dụ "3.4° (dày hơn)". Dòng này ẩn khi bi mục tiêu chạm thêm bi khác ngay lúc đó, vì khi ấy không tách được phần nào do ma sát, phần nào do bi bên cạnh.
+
+Dòng tóm tắt sau cú đánh cũng ghi độ lệch khi từ 1° trở lên, vì điện thoại ẩn bảng phân tích.
+
+**Bài học mới:** `lech-do-ma-sat`, "Cắt bi khi đứng bi: ngắm mỏng hơn", nhóm Đứng bi, trô, cule. Ngắm đúng má 1/2 thì trượt lỗ, chỉnh hướng cơ 0,4° sang phải thì vào. Khoảng hướng cơ đưa được bi vào lỗ rộng khoảng 0,4°, gần như nhau khi cơ dốc 3°, 5° và 8°. Đánh giữa bi thì bi 1 dễ vào nhưng bi cái dừng cách vòng tròn hơn nửa mét, nên không lách được.
+
+Nguồn: Billiards Digest [9/2006](https://drdavepoolinfo.com/bd_articles/2006/sept06.pdf), [10/2006](https://drdavepoolinfo.com/bd_articles/2006/oct06.pdf), [11/2006](https://drdavepoolinfo.com/bd_articles/2006/nov06.pdf), [12/2006](https://drdavepoolinfo.com/bd_articles/2006/dec06.pdf), [1/2007](https://drdavepoolinfo.com/bd_articles/2007/jan07.pdf); [bi dính nhau](https://drdavepoolinfo.com/faq/throw/frozen/).
+
+## 21. Bi cái đi đâu khi trô và khi áp phê
+
+Đo để đối chiếu, **không chỉnh hằng số nào**.
+
+**Quy tắc chia ba khi trô.** Gọi góc cắt là $A$. Nguồn định nghĩa lượng trô "chuẩn" là lượng làm bi cái rẽ 90° ở cú nửa bi ($A = 30^\circ$). Với lượng trô đó, đường bi cái rẽ góc $180^\circ - 3A$.
+
+| Góc cắt | Quy tắc | Game |
+|---|---|---|
+| 10° | 150° | 142° |
+| 15° | 135° | 126° |
+| 20° | 120° | 112° |
+| 25° | 105° | 100° |
+| 30° | 90° | 90° (mốc) |
+| 35° | 75° | 81° |
+| 40° | 60° | 72° |
+
+Kết quả gần như nhau với lực 2–4 m/s và khoảng cách 0,3–1 m. Đây là quy tắc ước lượng, nguồn không cho sai số.
+
+**Bạt và cong khi áp phê.** Các bài báo mô tả bằng lời, chỉ có một cặp số đo.
+
+| Nhận định của nguồn | Game (phê 0,35R, cơ dốc 5°) |
+|---|---|
+| Cú ngắn, mạnh: bạt là chính; trô giữ độ lệch nhiều hơn cule (đo được 2,4° và 1,9°) | Trô 1,9°, cule 1,4° |
+| Trô cong muộn hơn nhưng nhiều hơn cule | Hướng cuối: trô −0,3°, cule +0,7° |
+| Cú dài, chậm: trô có thể vượt qua đường ngắm, cule thì không | Trô −0,1°, cule +0,7° tại 2 m |
+
+Dấu dương là cùng phía bạt. Nguồn không ghi lượng phê và độ dốc cơ của cặp số đo, nên chỉ so được chênh lệch (đều 0,5°).
+
+**Hiện cho người chơi:** bảng "Phân tích cú đánh" có thêm dòng "Bi cái đổi hướng". Dòng cũ chỉ báo hướng ngay lúc rời bi, giống nhau dù cule hay trô. Dòng mới báo góc rẽ khi bi đã lăn: cùng má 1/2, cule 33°, đánh giữa 42°, trô mạnh 89°.
+
+Nguồn: Billiards Digest [3/2006](https://drdavepoolinfo.com/bd_articles/2006/march06.pdf), [10/2007](https://drdavepoolinfo.com/bd_articles/2007/oct07.pdf), [3/2008](https://drdavepoolinfo.com/bd_articles/2008/march08.pdf); [quy tắc chia ba](https://drdavepoolinfo.com/faq/draw/trisect/).
+
+## 22. Bảng phân tích trên màn hình nhỏ
+
+Trên điện thoại, thẻ "Phân tích cú đánh" chỉ còn hai số khi tập tự do, và ẩn hẳn trong bài học, ván đấu và góc nhìn Người chơi. Vì vậy các dòng "Lệch do ma sát" và "Bi cái đổi hướng" ở mục 20 và 21 không xem được trên điện thoại.
+
+- Bảng "Điều khiển" trên màn hình nhỏ (rộng tới 760 px hoặc cao tới 640 px) có đủ các số này, ngay dưới chỗ chỉnh điểm chạm. Chọn đường bi "tắt" thì phần này cũng ẩn.
+- Sửa lỗi có sẵn: điện thoại nằm ngang mà mở bảng thì thanh nút dưới bị cắt bên trái và đè lên bảng. Giờ thanh này ẩn khi mở bảng, giống màn hình dọc.
+
+Đã xem trong trình duyệt ở 375×812, 812×375 và 1440×900, không có lỗi console mới. Chưa xem trên điện thoại thật.
+
+## 23. Soát trước khi đưa lên
+
+- Đọc lại toàn bộ thay đổi từ sau `27f6d50`. Sửa một chỗ: độ lệch do bi dính bên cạnh gây ra từng bị ghi là "do ma sát".
+- Chơi cả 13 bài học trong trình duyệt: cú khởi đầu chưa đạt, cú mẫu đạt, nút "Thử lại" trả đúng cú khởi đầu, không có lỗi console mới.
+
+## 24. Tốc độ tính đường bi
+
+Mỗi lần đổi hướng ngắm, game chạy thử cả cú đánh để vẽ đường bi. Một khung hình ở 60 fps chỉ có 16 ms, nên phần này quyết định ngắm có mượt trên điện thoại hay không.
+
+| Thời gian một lần tính, 15 bi rải trên bàn (trung vị, trên máy phát triển) | Trước | Sau |
+|---|---|---|
+| Trong trình duyệt (Chrome 156) | khoảng 11,8 ms | 4,2 ms |
+| Trong Node | 14,9 ms | 1,9 ms |
+
+Cả khung hình khi đang ngắm (chưa tính phần vẽ của card đồ họa) còn khoảng 5,5–7,5 ms trong trình duyệt.
+
+Nguyên nhân: mỗi bước đều kiểm miệng lỗ, va chạm và ma sát cho cả những bi ở giữa bàn hoặc đang đứng yên. Giờ `js/physics.js` bỏ qua các phép kiểm chắc chắn không cho kết quả gì. Vật lý không đổi: 4.000 cú ngẫu nhiên và các cú phá mọi loại khuôn cho kết quả trùng khít bản cũ từng con số. Chưa đo trên điện thoại thật.

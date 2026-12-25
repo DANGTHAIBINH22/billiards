@@ -38,6 +38,13 @@ test('a goal may ask only for cue-ball rails; scenarios without it are unchanged
   assert.deepEqual(decodeScenario(encodeScenario(s)), s);
 });
 
+test('T-012.AC21 a goal may name the rails to touch before the first ball', () => {
+  const s = validateScenario({ v: 1, balls: [{ id: 0, x: 0, y: 0 }], goal: { railsFirst: ['top', 'right'] } });
+  assert.deepEqual(s.goal, { noScratch: true, railsFirst: ['top', 'right'] });
+  assert.equal('railsFirst' in validateScenario(base()).goal, false);
+  assert.deepEqual(decodeScenario(encodeScenario(s)), s);
+});
+
 test('a scenario without a goal stays a plain table position', () => {
   const s = validateScenario({ v: 1, balls: [{ id: 0, x: 0, y: 0 }] });
   assert.equal(s.goal, null);
@@ -61,6 +68,9 @@ test('invalid tables are rejected with a reason', () => {
   bad({ goal: { cueRails: 0 } }, /Số băng/);
   bad({ goal: { cueRails: 2.5 } }, /Số băng/);
   bad({ goal: { cueRails: '2' } }, /Số băng/);
+  bad({ goal: { railsFirst: [] } }, /Thứ tự băng/);
+  bad({ goal: { railsFirst: ['up'] } }, /Thứ tự băng/);
+  bad({ goal: { railsFirst: 'top' } }, /Thứ tự băng/);
   bad({ goal: { cueZone: { x: 5, y: 0, r: 0.1 } } }, /ngoài bàn/);
   assert.throws(() => validateScenario(null), /không hợp lệ/);
   assert.throws(() => validateScenario([]), /không hợp lệ/);

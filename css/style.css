@@ -4,7 +4,8 @@
 }
 
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); overflow: hidden; }
+button, label, select, input { touch-action: manipulation; } /* two quick taps are two taps, not a zoom */
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); overflow: hidden; overscroll-behavior: none; }
 body { font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
 
 #stage { position: fixed; inset: 0; touch-action: none; }
@@ -20,10 +21,11 @@ body { font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 /* HUD */
 #hud { position: fixed; left: 16px; top: 16px; width: 270px; padding: 12px 14px; pointer-events: none; }
 #hud h2 { margin: 0 0 8px; font-size: 13px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
-#metrics { margin: 0; display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; }
-#metrics dt { color: var(--muted); }
-#metrics dd { margin: 0; font-variant-numeric: tabular-nums; text-align: right; font-weight: 600; }
-#metrics dd.hl { color: var(--accent); font-size: 18px; }
+.metrics { margin: 0; display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; }
+.metrics dt { color: var(--muted); }
+.metrics dd { margin: 0; font-variant-numeric: tabular-nums; text-align: right; font-weight: 600; }
+.metrics dd.hl { color: var(--accent); font-size: 18px; }
+#panelMetrics { display: none; }
 #verdict { margin: 10px 0 0; font-weight: 600; }
 #verdict.ok { color: var(--ok); }
 #verdict.bad { color: var(--bad); }
@@ -256,11 +258,11 @@ body:has(#shotCard:not([hidden])) #toast { bottom: calc(82px + var(--bar-h, 0px)
 #settings { max-height: calc(100dvh - 32px); overflow-y: auto; }
 #settings .radioRow { display: flex; gap: 18px; }
 #settings label { min-height: 44px; }
-#settings fieldset { gap: 0; }
+#settings fieldset { gap: 0; min-width: 0; }
 #settings button.primary { min-height: 44px; }
 #settings .stack { justify-content: space-between; }
 #settings .stack + .stack { margin-top: 8px; }
-#settings select { font: inherit; color: var(--text); background: #1c222c; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; min-height: 44px; }
+#settings select { min-width: 0; max-width: 100%; text-overflow: ellipsis; font: inherit; color: var(--text); background: #1c222c; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; min-height: 44px; }
 #settings input[type="range"] { height: 44px; }
 
 /* v8: crouch, hold for power, walking round the table */
@@ -296,6 +298,7 @@ body:has(#charge:not([hidden])) #hint { display: none; }
   button, .chips button, .seg button, .pockets button, .call-balls button, #addChips button, .actions button { min-height: 44px; min-width: 44px; }
   input[type="range"] { height: 44px; }
   .check, dialog label { min-height: 44px; }
+  #settings select, dialog input[type="text"], .names input, #shareUrl { font-size: 16px; } /* iPhones zoom the page in on anything smaller, and leave it so */
 }
 
 @media (max-width: 760px) {
@@ -358,7 +361,7 @@ body:has(#charge:not([hidden])) #hint { display: none; }
   body.panel-open #crouchBox:not([hidden]) ~ #raiseCard { right: calc(var(--panel-w) + 84px); }
   /* Hand and cue ball are at the bottom of the picture: the hint goes to the top, between the score and the panel button */
   body.player #hint { top: 12px; bottom: auto; left: 232px; right: 128px; transform: none; width: fit-content; max-width: none; margin: 0 auto; white-space: normal; text-align: center; border-radius: 12px; }
-  body.player.panel-open #hint { display: none; }
+  body.player.panel-open #hint, body.panel-open #playBar { display: none; } /* no width left for the bar, and the panel has the tip, the power and the shoot button */
   #charge { top: 12px; bottom: auto; } /* above the balls: there is no room below them */
   #lesson { width: 280px; right: auto; max-height: calc(100dvh - var(--bar-h, 0px) - 24px); overflow-y: auto; }
 }
@@ -373,3 +376,8 @@ body:has(#charge:not([hidden])) #hint { display: none; }
 }
 /* A replay is only watched: nothing but its own card stays */
 body.replay #winner, body.replay #playBar, body.replay #crouchBox, body.replay #raiseCard, body.replay #walkPad, body.replay #hud, body.replay #hint, body.replay #panelToggle, body.replay #cutLabel { display: none; }
+
+/* A small screen shows two headline numbers of the analysis or none, so the whole table goes into the panel. */
+@media (max-width: 760px), (max-height: 640px) {
+  body:not(.unaided) #panelMetrics { display: block; }
+}

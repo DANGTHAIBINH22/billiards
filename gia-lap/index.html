@@ -46,7 +46,7 @@
 
   <section id="hud" class="card" aria-live="polite">
     <h2>Phân tích cú đánh</h2>
-    <dl id="metrics"></dl>
+    <dl id="metrics" class="metrics"></dl>
     <p id="verdict"></p>
     <p id="tips"></p>
   </section>
@@ -86,6 +86,12 @@
           </div>
         </div>
       </div>
+    </div>
+
+    <!-- The numbers of the analysis card, where a small screen has no room for the card -->
+    <div class="group" id="panelMetrics">
+      <h3>Phân tích cú đánh</h3>
+      <dl class="metrics"></dl>
     </div>
 
     <div class="group">

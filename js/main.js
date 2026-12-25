@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from '../vendor/OrbitControls.js';
 import { R, TABLE, createBall, cloneBalls, strike, stepWorld, isMoving, setClothSpeed, POCKETS } from './physics.js';
-import { masseAim, predict, thicknessLabel, thicknessFraction, aimForOffset, aimForThickness, aimForPocket, cutShot } from './aim.js';
+import { masseAim, predict, thicknessLabel, thicknessFraction, throwLabel, aimForOffset, aimForThickness, aimForPocket, cutShot } from './aim.js';
 import { buildTable } from './table.js';
 import { buildRoom } from './env.js';
 import { makeBallMesh, syncBall, setBallQuality, BALL_COLORS } from './balls.js';
@@ -148,8 +148,12 @@ function applyTableLook() {
   table.setCloth(settings.cloth);
   table.setMarks(state.rack, settings.marks);
   room.setCloth(settings.cloth);
-  room.bakeEnvironment(scene.children.filter((o) => !fixtures.has(o)));
+  bakeRoom();
 }
+function bakeRoom() { room.bakeEnvironment(scene.children.filter((o) => !fixtures.has(o))); }
+// A phone may take the graphics memory back while another app is in front. Three.js uploads models and textures again,
+// but what was rendered on the card itself is gone.
+renderer.domElement.addEventListener('webglcontextrestored', bakeRoom);
 
 const body = createBody({ camera, cues: cueModels });
 loadHand().then((hand) => {
@@ -821,16 +825,20 @@ const side = (deg) => (Math.abs(deg) < 0.05 ? '' : deg > 0 ? ' (trái)' : ' (ph�
 function renderHud(info) {
   syncCheekUI(info);
   $('hud').hidden = state.lines === 'off';
+  document.body.classList.toggle('unaided', state.lines === 'off');
   const rows = [];
   if (info.hit) {
     if (state.show.deg) rows.push(['Góc cắt', `${info.absCut.toFixed(1)}°${side(info.cut)}`, true]);
     if (state.show.cheek) rows.push(['Má bi', thicknessLabel(info.thickness), true]);
     rows.push(['Bi mục tiêu', `bi ${info.object.id}${info.air ? ' (bi nhảy chạm)' : ''}`]);
     rows.push(['Bi mục tiêu đi', `${(info.objExitDir * DEG).toFixed(1)}° · ${info.objExitSpeed.toFixed(2)} m/s`]);
+    const thrown = throwLabel(info);
+    if (thrown) rows.push(['Lệch do ma sát', thrown]);
     if (info.cueExitSpeed > 0.02) {
       rows.push(['Bi cái sau va chạm', `${(info.cueExitDir * DEG).toFixed(1)}° · ${info.cueExitSpeed.toFixed(2)} m/s`]);
       rows.push(['Góc tách', `${info.split.toFixed(1)}°`]);
     } else rows.push(['Bi cái sau va chạm', 'dừng tại chỗ (stun)']);
+    if (info.cueTurn !== null) rows.push(['Bi cái đổi hướng', `${info.cueTurn.toFixed(0)}° khi đã lăn`]);
     if (info.cushionsBeforeHit) rows.push(['Bi cái ăn băng trước khi chạm', String(info.cushionsBeforeHit)]);
   } else rows.push(['Góc cắt', '—']);
   rows.push(['Độ dốc cơ', `${Math.round(body.elevation * DEG)}°`]);
@@ -838,7 +846,8 @@ function renderHud(info) {
     rows.push(['Độ cao tối đa', `${(info.maxHeight * 100).toFixed(1)} cm`]);
     if (info.landing) rows.push(['Hạ cánh sau', `${info.landing.t.toFixed(2)} s`]);
   }
-  $('metrics').innerHTML = rows.map(([k, v, hl]) => `<dt${hl ? ' class="hl"' : ''}>${k}</dt><dd${hl ? ' class="hl"' : ''}>${v}</dd>`).join('');
+  const html = rows.map(([k, v, hl]) => `<dt${hl ? ' class="hl"' : ''}>${k}</dt><dd${hl ? ' class="hl"' : ''}>${v}</dd>`).join('');
+  for (const list of document.querySelectorAll('.metrics')) list.innerHTML = html;
 
   const v = $('verdict');
   v.className = '';
@@ -1597,7 +1606,12 @@ $('angleMinus').addEventListener('click', () => nudge(-0.1));
 $('anglePlus').addEventListener('click', () => nudge(0.1));
 for (const id of ['power', 'powerMini']) $(id).addEventListener('input', (e) => { if (!shotLocked()) state.shot.power = Number(e.target.value); syncUI(); state.dirty = true; });
 $('horizon').addEventListener('input', (e) => { state.horizon = Number(e.target.value); syncUI(); state.dirty = true; });
-$('elev').addEventListener('input', (e) => { if (!shotLocked()) state.elev = Number(e.target.value) / DEG; syncUI(); state.dirty = true; });
+function setJumpSlope(deg) {
+  if (!shotLocked()) state.elev = Math.max(Number($('elev').min), Math.min(Number($('elev').max), Math.round(deg))) / DEG;
+  syncUI();
+  state.dirty = true;
+}
+$('elev').addEventListener('input', (e) => setJumpSlope(Number(e.target.value)));
 $('cueKind').addEventListener('click', (e) => {
   const kind = e.target.closest('button')?.dataset.cue;
   if (kind && !shotLocked()) takeCue(kind);
@@ -1715,6 +1729,7 @@ function setLines(l) {
   state.lines = l;
   state.dirty = true;
   $('hud').hidden = l === 'off';
+  document.body.classList.toggle('unaided', l === 'off');
   if (l === 'off') { disposeGroup(overlay); $('cutLabel').hidden = true; } // at once, even with the cue already in hand
   applyCueGhost();
   syncAssist();
@@ -1896,7 +1911,7 @@ const raiseStep = (sign) => {
 };
 function raiseByKey(sign) {
   if (state.view === 'player' && state.stance === 'walking') toast('Đang đi quanh bàn. Bấm V để quay lại rồi dựng cơ.', 1800);
-  else if (state.jump) toast('Cú nhảy đã có sẵn độ dốc cơ', 1800);
+  else if (state.jump) setJumpSlope(state.elev * DEG + sign * 2);
   else setRaise(raiseStep(sign));
 }
 const keys = new Set();
@@ -2107,7 +2122,7 @@ function contact(speed, byHand, follow, stray = 0) {
   state.simT = 0;
   state.swing = null;
   drag = null;
-  state.struck = { speed: shot.speed, power, byHand, stray, slipped, touching, t: 0, follow, cut: info.hit ? info.absCut : null };
+  state.struck = { speed: shot.speed, power, byHand, stray, slipped, touching, t: 0, follow, cut: info.hit ? info.absCut : null, thrown: info.hit && Math.abs(info.thrown) >= 1 ? throwLabel(info) : null };
   state.phase = 'run';
   clearAids();
 }
@@ -2284,13 +2299,14 @@ function strayText(stray) {
 
 /** What just happened, once the balls have stopped: also the only analysis there is without assistance. */
 function showShotCard() {
-  const { speed, power, byHand, cut, stray, slipped } = state.struck;
+  const { speed, power, byHand, cut, thrown, stray, slipped } = state.struck;
   const first = buildReport(state.events).firstContact;
   const parts = [`${byHand ? 'Lực tay' : 'Lực'} ${power}/100 (${speed.toFixed(1)} m/s)`];
   if (slipped) parts.push('trượt cơ');
   if (struckTwice(state.events, state.struck.touching)) parts.push('đầu cơ chạm bi cái hai lần (lỗi)');
   if (byHand) parts.push(strayText(stray));
   parts.push(first === null ? 'không chạm bi nào' : `chạm bi ${first}${cut === null ? '' : `, cắt ${cut.toFixed(0)}°`}`);
+  if (thrown) parts.push(`ma sát kéo lệch ${thrown}`); // phones hide the analysis panel, and this is why many a good aim misses
   const down = state.events.filter((e) => e.type === 'pocket').map((e) => (e.id === 0 ? 'bi cái rơi lỗ' : `bi ${e.id} vào lỗ`));
   $('shotText').textContent = [...parts, ...down.slice(0, 4)].join(' · ');
   $('replay').textContent = 'Xem lại';

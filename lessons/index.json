@@ -51,6 +51,13 @@
           "summary": "Đánh trên tâm để bi cái lăn tiếp sau va chạm.",
           "intro": "Cule (đẩy) là đánh trên tâm để bi cái mang xoáy tiến. Sau khi chạm bi mục tiêu, xoáy tiến kéo bi cái lăn tiếp về phía trước. Muốn bi cái chạy xa hơn thì nâng đầu cơ lên, không cần đánh mạnh hơn; lực nhẹ giữ cho cú đánh dễ kiểm soát.",
           "tier": "free"
+        },
+        {
+          "id": "lech-do-ma-sat",
+          "title": "Cắt bi khi đứng bi: ngắm mỏng hơn",
+          "summary": "Bù độ lệch do hai bi cọ vào nhau lúc chạm.",
+          "intro": "Lúc chạm nhau, hai bi cọ vào nhau nên bi mục tiêu bị kéo theo chiều đi của bi cái, như thể bạn ăn dày hơn. Kéo mạnh nhất là khi cắt cỡ nửa bi, đánh nhẹ và bi cái còn đang trượt (đứng bi): lệch tới 4 hoặc 5 độ. Khi bi cái lăn theo cule hoặc xoáy ngược mạnh, độ lệch chỉ còn khoảng một phần tư. Vì vậy cùng một má bi, đổi từ cule sang đứng bi là phải ngắm mỏng hơn một chút.",
+          "tier": "free"
         }
       ]
     },

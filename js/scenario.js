@@ -84,6 +84,7 @@ function normalizeBalls(raw) {
   return balls.sort((u, v) => u.id - v.id);
 }
 
+const RAILS = ['top', 'right', 'bottom', 'left'];
 function normalizeGoal(raw, balls) {
   if (raw == null) return null;
   if (typeof raw !== 'object') fail('Mục tiêu không hợp lệ');
@@ -114,7 +115,11 @@ function normalizeGoal(raw, balls) {
     if (!Number.isInteger(raw.cueRails) || raw.cueRails < 1 || raw.cueRails > 9) fail('Số băng không hợp lệ (phải từ 1 đến 9)');
     goal.cueRails = raw.cueRails;
   }
-  if (!goal.pot && goal.firstContact == null && !goal.cueZone && goal.cueRails == null) fail('Mục tiêu trống');
+  if (raw.railsFirst != null) {
+    if (!Array.isArray(raw.railsFirst) || !raw.railsFirst.length || raw.railsFirst.length > 5 || raw.railsFirst.some((r) => !RAILS.includes(r))) fail('Thứ tự băng không hợp lệ');
+    goal.railsFirst = [...raw.railsFirst];
+  }
+  if (!goal.pot && goal.firstContact == null && !goal.cueZone && goal.cueRails == null && !goal.railsFirst) fail('Mục tiêu trống');
   return goal;
 }
 

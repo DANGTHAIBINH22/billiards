@@ -1,7 +1,8 @@
 // The table against measurements of real ones. Every figure has its source in docs/research/2026-12-25_co-dau-co-va-ban.md
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PARAMS, POCKETS, R, TABLE, createBall, isMoving, setClothSpeed, stepWorld, strike } from '../js/physics.js';
+import { PARAMS, POCKETS, R, TABLE, createBall, isMoving, setClothSpeed, simulate, stepWorld, strike } from '../js/physics.js';
+import { predict } from '../js/aim.js';
 import { BREAK_BOX_Y, buildRack } from '../js/racks.js';
 import { cueSpec } from '../js/gear.js';
 import { shotSpeed } from '../js/scenario.js';
@@ -279,7 +280,7 @@ test('T-012.AC19 two rails with running side: the plus system, up the table by t
   for (const [from, n] of [[3, 5], [4, 3], [2, 5], [3, 3], [2, 3], [1, 3]]) between(plus(from, n, 2, 0.35) - (from + n), -0.5, 0.5, `${from} + ${n}`);
 });
 
-test('T-012.AC19 plus system: speed takes the cue ball further, more side brings it back', () => {
+test('T-012.AC19 plus system: on the long line 3 + 5 speed takes the cue ball further, more side brings it back', () => {
   assert.ok(plus(3, 5, 3, 0.3) > plus(3, 5, 1.5, 0.3), 'speed');
   assert.ok(plus(3, 5, 2, 0.4) < plus(3, 5, 2, 0.2), 'side');
 });
@@ -297,4 +298,86 @@ test('T-012.AC19 a bank comes back shorter the harder it is hit', () => {
     return (b.x - hit[0]) / (hit[1] - b.y);
   });
   for (let i = 1; i < back.length; i++) assert.ok(back[i] < back[i - 1], `${back.map((x) => x.toFixed(2))}`);
+});
+
+// ---------- Throw: Alciatore, Billiards Digest, September to December 2006, and drdavepoolinfo.com/faq/throw ----------
+const MPH = 0.44704;
+/** Degrees friction turns the object ball towards the way the cue ball was going. `side` in R of tip offset, `roll` 1 = rolling. */
+function thrown(cut, v, { side = 0, roll = 0, behind = null } = {}) {
+  const [cos, sin] = [Math.cos(cut * DEG), Math.sin(cut * DEG)];
+  // behind: a ball frozen between the two, struck full, so that the frozen pair is the cut
+  const cue = createBall(0, -2 * R * (behind ? 1 : cos) - 0.002, behind ? 0 : -2 * R * sin);
+  Object.assign(cue, { vx: v, wy: (roll * v) / R, wz: (2.5 * v * side) / R });
+  const last = behind ? createBall(2, (2 * R + 1e-6) * cos, (2 * R + 1e-6) * sin) : createBall(1, 0, 0);
+  const balls = behind ? [cue, createBall(1, 0, 0), last] : [cue, last];
+  const until = 0.02 + 0.004 / v;
+  for (let t = 0; t < until; t += 1 / 7680) stepWorld(balls, 1 / 7680, [], t);
+  return cut - Math.atan2(last.vy, last.vx) / DEG;
+}
+
+test('T-012.AC22 throw of a cut: 1.5 degrees at 10 whatever the speed, nearly 6 at 35 played softly, less when hit hard', () => {
+  for (const v of [1, 3, 7]) between(thrown(10, v * MPH), 1.35, 1.6, `10 degrees at ${v} mph`);
+  between(thrown(35, MPH), 5.3, 6.1, '35 degrees, soft');
+  assert.ok(thrown(45, 7 * MPH) < thrown(45, 3 * MPH) && thrown(45, 3 * MPH) < thrown(45, MPH));
+});
+
+test('T-012.AC22 throw against cut angle follows both published curves, stun and rolling, out to the thin cuts', () => {
+  const v = 1.1; // the source only says "medium": this is the one speed that fits all eleven points best
+  for (const [cut, want] of [[15, 2.35], [26, 4.35], [30, 4.1], [45, 3.35], [60, 2.95], [75, 2.72]]) between(thrown(cut, v) - want, -0.7, 0.7, `stun at ${cut}`);
+  for (const [cut, want] of [[15, 0.42], [30, 0.9], [45, 1.4], [60, 1.97], [75, 2.47]]) between(thrown(cut, v, { roll: 1 }) - want, -0.4, 0.4, `rolling at ${cut}`);
+});
+
+test('T-012.AC22 follow and draw throw a half-ball hit a quarter as much as stun, both alike', () => {
+  const [stun, follow, draw] = [0, 1, -1].map((roll) => thrown(30, 3 * MPH, { roll }));
+  between(follow, 0.7, 1.1, 'follow'); // 0.9 in the source, 4.1 with stun
+  assert.ok(Math.abs(follow - draw) < 0.1 && follow < 0.3 * stun, `${follow} ${draw} ${stun}`);
+});
+
+test('T-012.AC22 side spin on a full hit: more of it throws more only up to about half, and sooner for a hard shot', () => {
+  between(Math.abs(thrown(0, 3 * MPH, { side: 0.175 })), 3.4, 4.1, '35 %'); // 3.8
+  between(Math.abs(thrown(0, 3 * MPH, { side: 0.075, roll: 0.5 })), 1, 1.5, '15 % with half follow'); // 1.2
+  between(Math.abs(thrown(0, 3 * MPH, { side: 0.375, roll: 1 })), 0.8, 1.3, '75 % with full follow'); // about 1
+  const most = (v) => [...Array(51).keys()].map((i) => [Math.abs(thrown(0, v * MPH, { side: i / 100 })), i * 2]).sort((p, q) => q[0] - p[0])[0][1];
+  between(most(1), 45, 60, 'soft'); // 50 %
+  between(most(7), 24, 38, 'hard'); // 25 %
+});
+
+test('T-012.AC22 the 40 percent rule: that much outside spin takes the throw of a half-ball hit away, 70 percent at 60 degrees', () => {
+  for (const [cut, side] of [[30, 0.2], [60, 0.35]]) between(Math.abs(thrown(cut, 2, { side })), 0, 0.6, `${cut} degrees`);
+});
+
+test('T-012.AC22 frozen balls are thrown about as much as a stun shot of the same cut', () => {
+  between(thrown(30, 2 * MPH, { behind: true }), 4.7, 5.6, 'frozen pair'); // 5.16 measured
+  between(thrown(30, 2 * MPH), 4.5, 5.4, 'stun'); // 4.95 measured
+});
+
+// ---------- Where the cue ball goes with draw, and with side: Billiards Digest, March 2006, October 2007, March 2008 ----------
+/** Degrees the cue ball has turned once it rolls, after a cut hit `b` R above centre from `dist` m away. */
+function turned(cut, v, b, dist) {
+  const cue = createBall(0, -2 * R * Math.cos(cut * DEG) - dist, -2 * R * Math.sin(cut * DEG));
+  return predict([cue, createBall(1, 0, 0)], { angle: 0, speed: v, a: 0, b, elev: 2 * DEG }, 3).info.cueTurn;
+}
+
+test('T-012.AC24 the draw that turns a half-ball hit square turns the others by 180 less three times the cut', () => {
+  for (const [v, dist] of [[2, 0.3], [3, 0.5], [3.5, 0.8]]) {
+    let [low, high] = [-0.5, 0];
+    for (let i = 0; i < 12; i++) {
+      const mid = (low + high) / 2;
+      if (turned(30, v, mid, dist) > 90) low = mid; else high = mid;
+    }
+    for (const cut of [10, 15, 20, 25, 35]) between(turned(cut, v, low, dist) - (180 - 3 * cut), -11, 11, `${cut} degrees at ${v} m/s from ${dist} m`);
+  }
+});
+
+test('T-012.AC24 side spin: a draw shot holds the squirt line longer, then swerves further than a follow shot', () => {
+  const off = (v, b, dist) => {
+    const cue = createBall(0, -1.2, 0);
+    strike(cue, 0, v, 0.35, b, 5 * DEG);
+    const at = simulate([cue], { tMax: 5 }).paths[0].find((p) => p[0] >= dist - 1.2);
+    return Math.atan2(at[1], at[0] + 1.2) / DEG; // + = to the left of the aim, where right side squirts it
+  };
+  const [follow, draw] = [0.3, -0.3];
+  assert.ok(off(5, draw, 0.4) > off(5, follow, 0.4) + 0.2, 'short and hard'); // 2.4 and 1.9 measured
+  assert.ok(off(5, follow, 0.4) > 1, 'squirt still rules');
+  assert.ok(off(1.3, draw, 2) < 0 && off(1.3, follow, 2) > 0.4, 'long and soft: only the draw shot crosses the aim');
 });

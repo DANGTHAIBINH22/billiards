@@ -58,8 +58,8 @@ function analyze(sim, shot) {
     if (e.type === 'ball' && !info.hit && (e.a === 0 || e.b === 0)) {
       const cueIsA = e.a === 0;
       const c = cueIsA
-        ? { x: e.ax, y: e.ay, vb: [e.before.ax, e.before.ay], va: [e.after.ax, e.after.ay] }
-        : { x: e.bx, y: e.by, vb: [e.before.bx, e.before.by], va: [e.after.bx, e.after.by] };
+        ? { x: e.ax, y: e.ay, vb: [e.before.ax, e.before.ay], va: [e.after.ax, e.after.ay], spin: e.spin[0] }
+        : { x: e.bx, y: e.by, vb: [e.before.bx, e.before.by], va: [e.after.bx, e.after.by], spin: e.spin[1] };
       const o = cueIsA
         ? { id: e.b, x: e.bx, y: e.by, vb: [e.before.bx, e.before.by], va: [e.after.bx, e.after.by] }
         : { id: e.a, x: e.ax, y: e.ay, vb: [e.before.ax, e.before.ay], va: [e.after.ax, e.after.ay] };
@@ -102,7 +102,14 @@ function analyze(sim, shot) {
         impactSpeed: Math.hypot(c.vb[0], c.vb[1]),
         air: !!e.air,
       });
+      // How far friction between the two balls turned it off the line of centres, + = left. A ball frozen to it, or hit
+      // by the cue ball in the same instant, turns it too: then there is no telling the two apart.
+      const crowded = sim.events.some((q) => q !== e && q.type === 'ball' && q.t === e.t && [q.a, q.b].some((id) => id === o.id || id === 0));
+      info.thrown = crowded ? null : angDiff(info.objExitDir, lineDir);
       info.cueDeflect = Math.abs(info.cueExitSpeed) > 0.02 ? angDiff(info.cueExitDir, inDir) : null;
+      // Follow and draw bend the path after the hit: this is where the cue ball is heading once it rolls.
+      const roll = rollVelocity({ vx: c.va[0], vy: c.va[1], wx: c.spin[0], wy: c.spin[1] });
+      info.cueTurn = Math.hypot(roll.vx, roll.vy) > 0.05 ? Math.abs(angDiff(Math.atan2(roll.vy, roll.vx), inDir)) : null;
       info.split = info.cueDeflect === null ? null : Math.abs(angDiff(info.cueExitDir, info.objExitDir));
     }
   }
@@ -115,6 +122,15 @@ const FRACTIONS = ['sát mép', '1/8', '1/4', '3/8', '1/2', '5/8', '3/4', '7/8',
 /** Nearest eighth of the object ball covered by the cue ball, as players name it ("1/2 bi"). */
 export function thicknessFraction(t) {
   return FRACTIONS[Math.max(0, Math.min(8, Math.round(t * 8)))];
+}
+
+/** What friction did to the object ball, in a player's words. Null when other balls had a hand in it. */
+export function throwLabel({ thrown, cut, absCut }) {
+  if (thrown === null) return null;
+  const size = Math.abs(thrown);
+  if (size < 0.05) return '0.0°';
+  const way = absCut < 1 ? (thrown > 0 ? 'sang trái' : 'sang phải') : Math.sign(thrown) === Math.sign(cut) ? 'mỏng hơn' : 'dày hơn';
+  return `${size.toFixed(1)}° (${way})`;
 }
 
 export function thicknessLabel(t) {

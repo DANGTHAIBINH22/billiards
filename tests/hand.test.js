@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { R, TABLE, POCKETS, createBall } from '../js/physics.js';
 import { FINGER_NAMES, FINGERS, solvePose, poseAt, bonesOf, shaftRadius, add, apply, SLEEVE, sleeveSize } from '../js/hand/rig.js';
-import { chooseBridge, modelOf, posture, reach, shaftHeight, RAIL_TOP } from '../js/hand/bridge.js';
+import { chooseBridge, jumpRadius, modelOf, posture, reach, shaftHeight, RAIL_TOP } from '../js/hand/bridge.js';
 import { cueElevation, railDistance, railHeight } from '../js/player/cue-pose.js';
 
 const DEG = Math.PI / 180;
@@ -47,13 +47,13 @@ function skinnedTo({ header, arrays }, skeleton) {
 }
 
 /** Smallest distance from the drawn skin to the shaft (negative: the shaft is inside the hand). */
-function gapToShaft(points, H, elev, tipDist) {
+function gapToShaft(points, H, elev, tipDist, radius = shaftRadius) {
   let best = Infinity;
   const dir = [-Math.cos(elev), 0, Math.sin(elev)];
   for (const p of points) {
     const s = p[0] * dir[0] + (p[2] - H) * dir[2]; // along the shaft from the groove towards the butt
     const d = Math.hypot(p[0] - dir[0] * s, p[1], p[2] - H - dir[2] * s);
-    if (tipDist + s > 0) best = Math.min(best, d - shaftRadius(tipDist + s));
+    if (tipDist + s > 0) best = Math.min(best, d - radius(tipDist + s));
   }
   return best;
 }
@@ -336,6 +336,38 @@ test('T-012.R6: a raised cue keeps the bridge hand the player asked for, clear o
     assert.ok(p && p.mirror === lefty, `${at}: ${p ? 'other hand' : 'no hand'}`);
     assert.ok(sunk(p, balls) < 0.004, `${at}: ${p.kind} hand ${(sunk(p, balls) * 1000).toFixed(1)} mm inside something`);
   }
+});
+
+test('T-012.R6: the jump cue has a hand at every slope it can be given, not cut by its thicker shaft', () => {
+  for (let deg = 25; deg <= 60; deg++) for (const lefty of [false, true]) {
+    const place = chooseBridge(alone(), 0.6, headers, { elev: deg * DEG, jump: true, lefty });
+    assert.ok(place, `${deg} deg: no hand`);
+    if (place.kind !== 'free') continue;
+    const gap = gapToShaft(skinnedTo(hands.closed, posture(headers.closed, place)), place.height, place.elev, place.distance, jumpRadius);
+    assert.ok(gap > -0.002 && gap < 0.004, `${deg} deg: gap ${(gap * 1000).toFixed(2)} mm`);
+  }
+});
+
+test('T-012.R6: the hand in the air goes round the balls behind the cue ball', () => {
+  let seed = 5;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  let seen = 0;
+  for (let i = 0; i < 400; i++) {
+    const balls = [createBall(0, (rnd() - 0.5) * 2, rnd() - 0.5)];
+    const angle = rnd() * 7;
+    for (let n = 1; n < 6; n++) { // crowded where the hand wants to be
+      const a = angle + Math.PI + (rnd() - 0.5) * 2;
+      const d = 0.08 + rnd() * 0.25;
+      const [x, y] = [balls[0].x + Math.cos(a) * d, balls[0].y + Math.sin(a) * d];
+      if (Math.abs(x) < TABLE.hx - R && Math.abs(y) < TABLE.hy - R && balls.every((b) => Math.hypot(b.x - x, b.y - y) > 2 * R)) balls.push(createBall(n, x, y));
+    }
+    const elev = Math.max(cueElevation(balls[0], angle, { balls }), (28 + rnd() * 12) * DEG);
+    const p = chooseBridge(balls, angle, headers, { elev });
+    if (p.kind !== 'free') continue;
+    seen++;
+    assert.ok(sunk(p, balls) < 0.004, `layout ${i}: ${(sunk(p, balls) * 1000).toFixed(1)} mm inside a ball`);
+  }
+  assert.ok(seen > 100, `${seen}`);
 });
 
 test('T-012.R6: lifting the cue off the cloth bridge does not throw the hand up the shaft', () => {

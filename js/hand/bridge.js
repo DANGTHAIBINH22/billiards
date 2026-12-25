@@ -32,7 +32,7 @@ export function reach(table, elev) {
 export const shaftHeight = (d, elev, tipB) => R + (tipB * R) / Math.cos(elev) + d * Math.tan(elev);
 
 /** Radius of the jump cue `s` metres behind its tip, from cue.js. */
-const jumpRadius = (s) => (s < 0.04 ? 0.0072 : 0.0075 + (0.009 * Math.min(s - 0.04, 0.46)) / 0.46);
+export const jumpRadius = (s) => (s < 0.04 ? 0.0072 : 0.0075 + (0.009 * Math.min(s - 0.04, 0.46)) / 0.46);
 /** How much thicker the shaft is in the hand than the one the poses were fitted to. */
 const extraShaft = (hand, place, offset) => {
   const s = Math.max(place.distance - offset, 0.03);
@@ -43,22 +43,25 @@ const extraShaft = (hand, place, offset) => {
 // Digest, April 2011). The grip is that of the closed bridge, so its baked hand is used, turned with the cue.
 // `round`: how far it is turned about the cue, so that the wrist lies towards the shoulder on its own side.
 // `along`: how far up the shaft it holds: where the hand on the cloth was when it leaves it, further up as the cue stands up.
+// `thin`, `thick`: how the hand opens for the shaft of a playing cue and of a jump cue, whose gap was measured on the baked skin.
+// `longest`: as far up as the arm reaches in comfort, to clear a ball or a rail.
 // `own`: from here on it is better than putting the other hand on the table.
-const FREE = { from: 38 * DEG, own: 28 * DEG, along: [0.2, 0.3], full: 58 * DEG, height: 0.056, round: 50, arm: { yaw: -55, pitch: 10 } };
+const FREE = { from: 38 * DEG, own: 28 * DEG, along: [0.2, 0.3], full: 58 * DEG, longest: 0.36, height: 0.056, round: 50, arm: { yaw: -55, pitch: 10 },
+  thin: { sink: 1, lift: 2, drop: 0 }, thick: { sink: 0.6, lift: 3.5, drop: 1 } };
 /** Which baked hand a bridge is drawn with. */
 export const modelOf = (kind) => (kind === 'free' ? 'closed' : kind);
 
 function freePosture(hand, place, offset) {
-  const s = Math.max(place.distance - offset, 0.03);
-  const extra = shaftRadius(s) - shaftRadius(hand.tipDist);
+  const extra = extraShaft(hand, place, offset);
+  const { sink, lift, drop } = place.jump ? FREE.thick : FREE.thin;
   const row = hand.table[0];
-  const pose = { ...poseAt(hand.table, FREE.height - extra, row.elev) };
+  const pose = { ...poseAt(hand.table, FREE.height - sink * extra, row.elev) };
   pose.fingers = { ...pose.fingers };
   const [m, ...bent] = pose.fingers.index.flex;
-  pose.fingers.index = { ...pose.fingers.index, flex: [m - (2 * extra) / 0.04 / DEG, ...bent] };
+  pose.fingers.index = { ...pose.fingers.index, flex: [m - (lift * extra) / 0.04 / DEG, ...bent] };
   // nothing under the fingertips, so they curl in; the middle finger only beyond the shaft it carries
   const [m0, m1, m2] = pose.fingers.middle.flex;
-  pose.fingers.middle = { ...pose.fingers.middle, rest: false, flex: [m0, m1 + 24, m2 + 16] };
+  pose.fingers.middle = { ...pose.fingers.middle, rest: false, flex: [m0 + (drop * extra) / 0.04 / DEG, m1 + 24, m2 + 16] };
   pose.fingers.ring = { ...pose.fingers.ring, rest: false, flex: [34, 42, 24] };
   pose.fingers.pinky = { ...pose.fingers.pinky, rest: false, flex: [42, 46, 26] };
   // Tip the hand forward with the cue, then turn it round the cue. The forearm comes up to it from the shoulder.
@@ -104,6 +107,22 @@ export function posture(hand, place, offset = 0) {
   // on a rail the fingertips follow the slope of the cushion
   const ground = place.surface > 0 ? (x, y) => railHeight(Math.max(0, beyond(...toTable(place, x, y)))) - place.surface : null;
   return solvePose(pose, ground);
+}
+
+/** Whether a hand in the air keeps clear of the balls and the rails around it. */
+function clearInTheAir(hand, place, balls) {
+  const s = posture(hand, place);
+  const { rods, web } = palmRods(s);
+  const digits = [...FINGER_NAMES.map((n) => s.fingers[n]), s.thumb].flatMap((f) => [0, 1, 2].map((i) => [f.pts[i], f.pts[i + 1], f.r[i], f.r[i + 1]]));
+  const near = balls.filter((b) => b.active && Math.hypot(b.x - place.x, b.y - place.y) < 0.6);
+  return [...digits, ...rods, web, ...armRods(s), ...sleeveRods(s)].every(([a, b, ra, rb]) => {
+    const [p, q] = [a, b].map((v) => [...toTable(place, v[0], v[1]), v[2]]);
+    if (near.some((o) => rodDist([o.x, o.y, R + o.z], p, q, ra, rb) < R)) return false;
+    return along.every((t) => {
+      const [x, y, z] = p.map((v, i) => v + (q[i] - v) * t);
+      return railDistance(beyond(x, y), z) > ra + (rb - ra) * t;
+    });
+  });
 }
 
 const PALM = [-0.03, 0.045]; // a spot in the hand's own frame that every flat bridge covers
@@ -197,23 +216,34 @@ export function chooseBridge(balls, angle, hands, { preferred = 'open', tipA = 0
     const better = keep && wished.some((o) => usual(o).some((d) => tryPlace(o[0], d, o[1], lefty, EXTRA)));
     if (keep && !better) return keep;
   }
+  // A hand in the air comes down only where it can stay down when the aim moves a little, or it would go up and down.
+  const inAir = steep && previous?.kind === 'free' && previous.preferred === preferred && previous.mirror === lefty;
+  const roomy = (p, extra) => [-1, 1].every((side) => tryPlace(p.kind, p.distance, p.surface, p.mirror, extra, angle + side * DEG));
   // With a cushion or balls where the arm would be, players switch hands; failing that they raise the butt further.
   for (const extra of steep ? [EXTRA] : [EXTRA, 3 * EXTRA]) {
     for (const mirror of steep ? [lefty] : [lefty, !lefty]) {
       for (const [kind, surface] of options) {
         for (const d of lengths(kind, surface)) {
           const p = tryPlace(kind, d, surface, mirror, extra);
-          if (p) return p;
+          if (p && (!inAir || roomy(p, extra))) return p;
         }
       }
     }
   }
-  return steep ? inTheAir() : null;
+  // A jump cue is held like that only when it is too steep for any hand on the cloth.
+  return steep || (jump && elev >= FREE.from) ? inTheAir() : null;
 
-  /** Up there nothing is in the way: the hand is higher than any ball or rail. */
+  /** Further up the shaft is higher, too: as far as it takes to clear the balls and the rail, or the usual place if nothing does. */
   function inTheAir() {
     const [near, far] = FREE.along;
-    const distance = near + (far - near) * Math.min(Math.max((elev - FREE.from) / (FREE.full - FREE.from), 0), 1);
+    const usual = near + (far - near) * Math.min(Math.max((elev - FREE.from) / (FREE.full - FREE.from), 0), 1);
+    for (let d = usual; d < FREE.longest; d += 0.01) {
+      const place = airPlace(d);
+      if (clearInTheAir(hands.closed, place, balls)) return place;
+    }
+    return airPlace(usual);
+  }
+  function airPlace(distance) {
     const d = distance * Math.cos(elev);
     const side = tipA * R;
     return {
@@ -251,15 +281,15 @@ export function chooseBridge(balls, angle, hands, { preferred = 'open', tipA = 0
     return [...all].sort((a, b) => (cost.get(a) - cost.get(b)) || 0); // stable, so ties and misfits keep their order
   }
 
-  function tryPlace(kind, d, surface, mirror, extra) {
+  function tryPlace(kind, d, surface, mirror, extra, aim = angle) {
     const e = slopeAt(kind, d, surface, extra);
     if (e === null) return null;
     const height = shaftHeight(d, e, tipB) - surface;
     // side spin moves the whole cue over, and the hand with it
     const side = tipA * R;
     const place = {
-      kind, preferred, distance: d, elev: e, height, surface, angle, mirror, jump, armLift: 0,
-      x: cue.x - d * Math.cos(angle) + side * Math.sin(angle), y: cue.y - d * Math.sin(angle) - side * Math.cos(angle),
+      kind, preferred, distance: d, elev: e, height, surface, angle: aim, mirror, jump, armLift: 0,
+      x: cue.x - d * Math.cos(aim) + side * Math.sin(aim), y: cue.y - d * Math.sin(aim) - side * Math.cos(aim),
     };
     const lift = fits(hands[kind], place, balls, extra > EXTRA ? Infinity : EASY_LIFT);
     return lift === null ? null : { ...place, armLift: lift };

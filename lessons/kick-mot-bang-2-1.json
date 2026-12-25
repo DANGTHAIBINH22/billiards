@@ -11,7 +11,7 @@
   ],
   "shot": { "angle": 68.68, "power": 28, "a": 0, "b": 0 },
   "demo": { "angle": 61.43, "power": 28, "a": 0, "b": 0 },
-  "goal": { "firstContact": 1, "cueRails": 1, "noScratch": true },
+  "goal": { "firstContact": 1, "railsFirst": ["top"], "noScratch": true },
   "lines": "aim",
   "view": "top"
 }
