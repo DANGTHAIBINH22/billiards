@@ -7,7 +7,15 @@ const deg = Math.PI / 180;
 export const RECIPES = {
   // Thumb and index knuckle make a V; index, middle, ring and little fingers fan out on the cloth.
   open: {
-    heights: [0.032, 0.034, 0.038, 0.043, 0.047, 0.054, 0.062], bind: 4, elevs: [2, 5, 9, 12, 14, 16, 25].map((e) => e * deg), bindElev: 0, tipDist: 0.21, slide: 0.010,
+    heights: [0.027, 0.0295, 0.032, 0.034, 0.038, 0.043, 0.047, 0.054, 0.062], bind: 6, elevs: [2, 5, 9, 12, 14, 16, 25].map((e) => e * deg), bindElev: 0, tipDist: 0.21, slide: 0.010,
+    // For heights under `flatBelow` the hand goes from here to `low`: pressed down, turned a little inwards, the shaft close
+    // to the thumb. Found by searching for the lowest groove that still holds the shaft on both sides.
+    flatBelow: 0.0325,
+    flat: {
+      yaw: -11, pitch: 3.4, roll: 2, wrist: [-0.085, 0.0734, 0.0257], arm: { yaw: -19, pitch: 8 },
+      fingers: { index: rest(2, [10, 10, 6]), middle: rest(11, [10, 12, 7]), ring: rest(22, [10, 12, 7]), pinky: rest(36, [10, 10, 6]) },
+      thumb: { rot: [-41.9, 13.8, 0], flex: [0, -9.2, -31.2], side: [0, 17.8, 5.4] },
+    },
     low: {
       yaw: -4, pitch: 1, roll: -2, wrist: [-0.085, 0.040, 0.0185], arm: { yaw: -19, pitch: 8 },
       fingers: { index: rest(2, [10, 10, 6]), middle: rest(11, [10, 12, 7]), ring: rest(22, [10, 12, 7]), pinky: rest(36, [10, 10, 6]) },

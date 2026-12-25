@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { R, TABLE, POCKETS, createBall } from '../js/physics.js';
 import { FINGER_NAMES, FINGERS, solvePose, poseAt, bonesOf, shaftRadius, add, apply, SLEEVE, sleeveSize } from '../js/hand/rig.js';
-import { chooseBridge, glide, jumpRadius, modelOf, posture, reach, shaftHeight, RAIL_TOP } from '../js/hand/bridge.js';
-import { cueElevation, naturalTip, raiseStep, railDistance, railHeight } from '../js/player/cue-pose.js';
+import { chooseBridge, glide, restHeight, jumpRadius, modelOf, posture, reach, shaftHeight, RAIL_TOP } from '../js/hand/bridge.js';
+import { cueElevation, naturalTip, raiseStep, shiftTip, railDistance, railHeight } from '../js/player/cue-pose.js';
 
 const DEG = Math.PI / 180;
 const KINDS = ['open', 'closed', 'rail', 'raised'];
@@ -475,4 +475,51 @@ test('T-013.AC5: with a ball just behind the cue ball there is a hand at every s
     const skin = skinnedTo(hands[modelOf(p.kind)], posture(headers[modelOf(p.kind)], p));
     assert.ok(Math.min(...skin.map((q) => q[2])) > 0, `in the cloth: ${what}`);
   }
+});
+
+// ---------- T-013: bridge height, the cue staying parallel ----------
+test('T-013.AC6: a millimetre more bridge is a millimetre more cue, at the tip, in the hand and at the butt', () => {
+  const [cue] = SPOTS['mid-table'];
+  for (const preferred of ['open', 'closed']) for (const raise of [0, 6, 12, 20]) {
+    const at = (tipB, minimum, previous) => {
+      const elev = cueElevation(cue, 0, { tipB, minimum });
+      return chooseBridge([cue], 0, headers, { preferred, tipB, elev, previous });
+    };
+    const start = at(0, raise ? raise * DEG : undefined, null);
+    let { b } = shiftTip(0, 0);
+    let last = start;
+    for (let mm = 1; mm <= 14; mm++) {
+      b = shiftTip(b, 1).b;
+      const p = at(b, start.elev, last);
+      assert.ok(Math.abs(p.elev - start.elev) < 0.1 * DEG, `${preferred}, cue at ${raise}: ${(p.elev / DEG).toFixed(2)} after ${mm} mm, was ${(start.elev / DEG).toFixed(2)}`);
+      const up = (d) => (shaftHeight(d, p.elev, b) - shaftHeight(d, start.elev, 0)) * 1000 * Math.cos(p.elev);
+      for (const d of [0, 0.2, 1.4]) assert.ok(Math.abs(up(d) - mm) < 0.1 + d * 2.5, `${up(d)} mm at ${d} m, wanted ${mm}`);
+      last = p;
+    }
+    assert.ok(restHeight(last) > restHeight(start) + 0.012 - Math.abs(last.distance - start.distance), 'the hand has come up with it');
+  }
+});
+
+test('T-013.AC7: going down the cue stays level until the back of the hand is in the way, and then tips up only a little', () => {
+  const [cue] = SPOTS['mid-table'];
+  const at = (tipB, minimum) => chooseBridge([cue], 0, headers, { tipB, elev: cueElevation(cue, 0, { tipB, minimum }) });
+  const start = at(0);
+  let before = start.elev;
+  for (let mm = 1; mm <= 12; mm++) {
+    const p = at(shiftTip(0, -mm).b, start.elev);
+    assert.ok(p.elev >= before - 0.35 * DEG && p.elev - start.elev < 2 * DEG, `${(p.elev / DEG).toFixed(2)} at ${mm} mm down`);
+    before = p.elev;
+  }
+});
+
+test('T-013.AC8: the bridge stops where the tip would slip, less far with side spin', () => {
+  assert.equal(shiftTip(0.5, 1).end, 1);
+  assert.equal(shiftTip(-0.5, -1).end, -1);
+  assert.equal(shiftTip(0.45, 1).end, 0);
+  const withSide = shiftTip(0, 40, 0.4);
+  assert.ok(Math.abs(withSide.b - 0.3) < 1e-9 && withSide.end === 1);
+  let b = 0;
+  for (let i = 0; i < 5; i++) b = shiftTip(b, 1).b;
+  for (let i = 0; i < 5; i++) b = shiftTip(b, -1).b;
+  assert.equal(b, 0, 'as many presses down as up lead back to the centre');
 });

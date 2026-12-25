@@ -198,6 +198,17 @@ export function raiseStep(asked, lies, sign, least, flattest = 0) {
   return asked - 2 < Math.max(least, flattest) ? 0 : asked - 2;
 }
 
+/**
+ * Bridge and cue moved `mm` up (+) or down (-) together, parallel to where they were. That is the same thing as meeting
+ * the ball so much higher or lower: whole millimetres from its centre, no further out than the tip can go without slipping.
+ * @returns { b, end } the new contact in units of R, and +1 / -1 when it cannot go on that way
+ */
+export function shiftTip(b, mm, a = 0, limit = TIP_LIMIT) {
+  const room = Math.sqrt(Math.max(limit * limit - a * a, 0));
+  const want = (Math.round(b * R * 1000) + mm) / 1000 / R;
+  return { b: clamp(want, -room, room), end: want > room + 1e-9 ? 1 : want < -room - 1e-9 ? -1 : 0 };
+}
+
 const tipSpeed = (speed) => Math.max(Number.isFinite(speed) ? speed : 0, MIN_SPEED) / TIP_SPEED_RATIO;
 
 /**

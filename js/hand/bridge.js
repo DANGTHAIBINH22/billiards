@@ -33,6 +33,8 @@ export const shaftHeight = (d, elev, tipB) => R + (tipB * R) / Math.cos(elev) + 
 
 /** Radius of the jump cue `s` metres behind its tip, from cue.js. */
 export const jumpRadius = (s) => (s < 0.04 ? 0.0072 : 0.0075 + (0.009 * Math.min(s - 0.04, 0.46)) / 0.46);
+/** Where the shaft rests on the hand: the underside of the cue there, in metres above the cloth. */
+export const restHeight = (place) => place.surface + place.height - (place.jump ? jumpRadius(place.distance) : shaftRadius(place.distance)) / Math.cos(place.elev);
 /** How much thicker the shaft is in the hand than the one the poses were fitted to. */
 const extraShaft = (hand, place, offset) => {
   const s = Math.max(place.distance - offset, 0.03);

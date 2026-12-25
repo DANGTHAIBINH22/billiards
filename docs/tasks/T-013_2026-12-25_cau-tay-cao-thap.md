@@ -2,12 +2,12 @@
 
 | Status | Quy mô | Ngày tạo | Cập nhật | Liên quan |
 |---|---|---|---|---|
-| Done, chưa đưa lên trang thật | S | 2026-12-25 | 2026-12-25 | T-008, T-011, T-012, ADR-0004 |
+| Done | S | 2026-12-25 | 2026-12-25 | T-008, T-011, T-012, ADR-0004 |
 
 ## 1. Bối cảnh
 Người chơi yêu cầu kiểm tra phần điều chỉnh cầu tay cao thấp.
 
-**Cách game làm:** không có nút riêng cho độ cao cầu tay. Tay tự lên xuống theo hai thứ người chơi chọn:
+**Cách game làm lúc đầu:** không có nút riêng cho độ cao cầu tay (nay đã có, mục 3). Tay tự lên xuống theo hai thứ người chơi chọn:
 - **Điểm chạm:** trô thì tay hạ còn 3,2 cm (tính tới giữa thân cơ), giữa bi 3,7 cm, cule 4,7 cm, cơ vẫn dốc 2–4°. Ngoài đời cũng làm vậy.
 - **Dựng cơ:** phím E, Q hoặc thanh "Dựng cơ".
 
@@ -28,7 +28,18 @@ Người chơi yêu cầu kiểm tra phần điều chỉnh cầu tay cao thấp
 
 Điểm chạm tự chọn: `naturalTip` nhận thêm độ dốc người chơi muốn. Cơ càng dốc thì chạm được càng thấp, tới giữa bi. Người chơi đã tự chọn điểm chạm thì game không đổi.
 
-## 3. Acceptance criteria
+## 3. Nút nâng hạ cầu tay
+Người chơi nói rõ thêm: "cầu tay cao thấp" là khoảng cách từ điểm tựa cơ trên tay tới mặt bàn. Nâng hay hạ điểm này thì cả cơ lên xuống song song, không đổi độ dốc. Q/E là độ dốc cơ, vẫn để riêng.
+
+- **Cách chỉnh:** phím ↑ ↓ (mỗi lần 1 mm, trước đây trùng với W S), thanh "Cầu tay cao, thấp" trong bảng điều khiển, hoặc nút "Cầu tay" cạnh thanh chơi (điện thoại). Số hiện là khoảng từ mặt dưới thân cơ tới nỉ.
+- **Quan hệ với điểm chạm:** giữ nguyên độ dốc thì cơ cao thêm 1 mm là đầu cơ chạm bi cao thêm 1 mm. Nên nút này dời `shot.b` (`shiftTip`), không cần thêm biến mới trong file kịch bản hay trong vật lý.
+- **Giữ độ dốc:** `state.level` nhớ độ dốc lúc bắt đầu chỉnh, tới khi đổi cú: bi cái dời chỗ, hướng ngắm xoay quá 10°, bấm Q/E, hoặc đánh xong.
+- **Giới hạn:** trên và dưới là vòng trượt cơ 0,5R. Đi xuống, khi tay hoặc băng cản thì cơ dốc lên vừa đủ và game báo.
+- **Thế tay mới:** cầu hở có thêm thế xòe phẳng (`flat`), hạ tâm cơ từ 32 xuống 27 mm trên nỉ.
+
+Đo trong trình duyệt, cầu hở giữa bàn: lên 10 mm thì đầu cơ và đuôi cơ cùng lên 9,9 mm, độ dốc giữ 2,28°. Xuống 10 mm thì dốc lên 2,84°.
+
+## 4. Acceptance criteria
 
 | ID | Then | Kết quả |
 |---|---|---|
@@ -37,9 +48,13 @@ Người chơi yêu cầu kiểm tra phần điều chỉnh cầu tay cao thấp
 | T-013.AC3 | Cule thì tay cao hơn, trô thì thấp hơn, cơ vẫn thoải | PASS |
 | T-013.AC4 | Đang lướt thì tay vẫn trên đường ngắm và cơ vẫn nằm trong tay | PASS |
 | T-013.AC5 | Có bi ngay sau bi cái: độ dốc nào cũng có tay, không chạm bi đó và không lún nỉ | PASS |
+| T-013.AC6 | Nâng cầu tay: cơ lên song song, cầu hở và cầu khép, ở độ dốc tự động, 6°, 12°, 20° | PASS |
+| T-013.AC7 | Hạ cầu tay: cơ giữ độ dốc tới khi tay cản, sau đó chỉ dốc thêm dưới 2° (cầu hở) | PASS |
+| T-013.AC8 | Dừng ở mức trượt cơ, có phê ngang thì dừng sớm hơn; lên rồi xuống đủ số lần thì về đúng giữa bi | PASS |
 
-Toàn bộ test: 416 đạt. Trong trình duyệt ở 800×500 và 390×844: 11 thế tay, đánh thử ở 2°, 5°, 12°, 24°, 45°, không lỗi console. Chưa thử trên điện thoại thật.
+Toàn bộ test: 419 đạt. Trong trình duyệt ở 800×500, 1100×680, 390×844 và 844×390: các thế tay, nút nâng hạ, đánh thử ở 2°, 5°, 12°, 24°, 45°, đủ 13 bài học, không lỗi console. Chưa thử trên điện thoại thật.
 
-## 4. Còn lại
+## 5. Còn lại
+- Cầu khép không hạ thấp được như cầu hở: ngón trỏ vòng trên cơ nên thân cơ không xuống dưới khoảng 52 mm. Hạ cầu tay thì cơ dốc lên, từ 5,6° ở giữa bi tới khoảng 8–9,5° khi hạ 6 mm. Nâng thì vẫn song song.
 - Từ khoảng 38–40° tay rời nỉ, chuyển sang cầm cơ trên không: tay nhấc lên rồi đặt lại trong 0,4 giây.
 - Trên điện thoại, thanh "Dựng cơ" khi mở che một phần ngón tay trái.

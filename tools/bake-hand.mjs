@@ -102,7 +102,8 @@ function drawnGap(verts, rest, pose, H, elev, tipDist) {
 export function bake(kind) {
   const recipe = RECIPES[kind];
   // one row of poses per cue slope: a steeper shaft drops faster in front of the groove and needs a different hand
-  const table = recipe.elevs.map((elev) => ({ elev, rows: recipe.heights.map((H) => fitPose(recipe, H, elev)) }));
+  const flat = recipe.flat && { ...recipe, low: recipe.flat, high: recipe.low };
+  const table = recipe.elevs.map((elev) => ({ elev, rows: recipe.heights.map((H) => fitPose(H < recipe.flatBelow ? flat : recipe, H, elev)) }));
   const bindH = recipe.heights[recipe.bind];
   const bindElev = recipe.elevs[recipe.bindElev];
   const s = solvePose(poseAt(table, bindH, bindElev));
@@ -139,7 +140,7 @@ export function bake(kind) {
       const g = drawnGap(verts, bones, best.pose, row.H, t.elev, recipe.tipDist);
       if (g > 0) break;
       down += 0.0003 - g;
-      best = { ...fitPose(recipe, row.H - down, t.elev), H: row.H };
+      best = { ...fitPose(row.H < recipe.flatBelow ? flat : recipe, row.H - down, t.elev), H: row.H };
     }
     return best;
   });

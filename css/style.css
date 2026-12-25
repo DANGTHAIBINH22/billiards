@@ -278,7 +278,8 @@ body:has(#shotCard:not([hidden])) #toast { bottom: calc(82px + var(--bar-h, 0px)
 #crouchBox:not([hidden]) ~ #raiseCard { left: 76px; }
 #raiseCard button { width: 100%; min-width: 0; min-height: 44px; padding: 4px 0; white-space: nowrap; font-size: 12px; line-height: 1.25; }
 #raiseCard output { display: block; color: var(--accent); font-variant-numeric: tabular-nums; }
-#raiseCard input { writing-mode: vertical-lr; direction: rtl; width: 44px; height: clamp(60px, calc(100dvh - var(--bar-h, 0px) - 200px), 150px); touch-action: none; }
+#raiseCard button[aria-expanded="true"] { border-color: var(--accent); }
+#raiseCard input { writing-mode: vertical-lr; direction: rtl; width: 44px; height: clamp(60px, calc(100dvh - var(--bar-h, 0px) - 250px), 150px); touch-action: none; }
 #walkPad { position: fixed; left: 16px; bottom: calc(24px + var(--bar-h, 0px)); z-index: 5; display: flex; gap: 6px; }
 #walkPad button { min-width: 48px; min-height: 48px; padding: 0; background: var(--card); }
 #walkPad button, #shoot, #shootMini, #lessonShoot { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
