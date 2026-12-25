@@ -152,10 +152,11 @@ const FLAT_CUE = (12.5 * Math.PI) / 180; // about the slope good players keep ne
 /**
  * Where to meet the ball when the player has not said: the centre, or as far above it as keeps the cue flat over a rail
  * or a ball behind. The cushion hides the lower half of a frozen ball, so hitting its centre would need 37 degrees.
+ * `raise`: slope (rad) the player has asked for. A steeper cue may meet the ball lower, down to the centre.
  * @returns tipB in units of R, from 0 to TIP_LIMIT
  */
-export function naturalTip(cue, angle, { balls = [] } = {}) {
-  const flat = (tipB) => cueElevation(cue, angle, { tipB, balls }) <= FLAT_CUE;
+export function naturalTip(cue, angle, { balls = [], raise = 0 } = {}) {
+  const flat = (tipB) => cueElevation(cue, angle, { tipB, balls }) <= Math.max(FLAT_CUE, raise);
   if (flat(0)) return 0;
   if (!flat(TIP_LIMIT)) return TIP_LIMIT;
   let lo = 0;
@@ -185,6 +186,16 @@ export function followRoom(cue, angle, elevation, { tipA = 0, tipB = 0 } = {}) {
     room = Math.min(room, depth + (inside - r - CLEARANCE) / towards);
   }
   return Math.max(room, 0);
+}
+
+/**
+ * The slope (degrees) one press asks for: 2 degrees steeper or flatter than the cue lies now, or 0 to let it lie as flat
+ * as it goes. All in degrees. `asked`: what the player has asked for so far, `lies`: how it lies, `flattest`: how flat rails
+ * and balls let it lie; there is nothing to lower beyond that.
+ */
+export function raiseStep(asked, lies, sign, least, flattest = 0) {
+  if (sign > 0) return Math.max(least, Math.round(Math.max(asked, lies)) + 2);
+  return asked - 2 < Math.max(least, flattest) ? 0 : asked - 2;
 }
 
 const tipSpeed = (speed) => Math.max(Number.isFinite(speed) ? speed : 0, MIN_SPEED) / TIP_SPEED_RATIO;

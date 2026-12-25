@@ -57,7 +57,7 @@
 | T-008.R9 | Người dùng điện thoại | game vẫn mượt | chơi được trên máy của mình |
 
 ### 1.5 Business rules
-- **T-008.BR1:** Cầu tay, độ dốc cơ và camera chỉ là hình. Chúng không làm đổi kết quả cú đánh; hướng, lực, điểm chạm vẫn là ba thứ duy nhất đi vào vật lý.
+- **T-008.BR1:** Cầu tay, độ dốc cơ và camera chỉ là hình. Chúng không làm đổi kết quả cú đánh; hướng, lực, điểm chạm vẫn là ba thứ duy nhất đi vào vật lý. *(Độ dốc cơ đã vào cú đánh từ ADR-0004.)*
 - **T-008.BR2:** Từ lúc nắm cơ tới lúc bi dừng, hướng cơ bị khóa.
 - **T-008.BR3:** Đẩy cơ bằng tay luôn có đường thay thế không cần kéo (thanh lực + nút Bắn, phím Space).
 - **T-008.BR4:** Bài học mặc định dùng thanh lực. Cú mẫu và cú bắn bằng nút dùng đúng con số lực, không qua tay.

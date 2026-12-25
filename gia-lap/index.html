@@ -106,7 +106,7 @@
       <label class="check" id="breakPowerBox" hidden><input id="breakPower" type="checkbox"> Lực phá (thang lực tới 10,5 m/s)</label>
       <div id="raiseBox">
         <label for="raise">Dựng cơ (massé) <output id="raiseOut"></output></label>
-        <input id="raise" type="range" min="14" max="85" step="1">
+        <input id="raise" type="range" min="2" max="85" step="1">
       </div>
       <div id="cueBox">
       <h3>Cơ đang cầm</h3>
@@ -238,16 +238,16 @@
 
   <!-- Down: how low the player is over the cue. Standing: how far from the cue ball -->
   <label id="crouchBox" class="card" hidden>
-    <span id="crouchTop">Cao</span>
+    <span id="crouchTop">Mắt cao</span>
     <input id="crouch" type="range" min="0" max="1" step="0.01" aria-label="Độ cúi: dưới cùng là cúi sát cơ">
     <input id="step" type="range" min="0.4" max="2.6" step="0.01" aria-label="Đứng xa hay gần bi cái: dưới cùng là gần nhất" title="Phím W và S" hidden>
-    <span id="crouchEnd">Thấp</span>
+    <span id="crouchEnd">Mắt thấp</span>
   </label>
 
   <!-- How steeply the cue is held: a masse. Folded away until it is wanted -->
   <div id="raiseCard" class="card" hidden>
     <button id="raiseToggle" aria-expanded="false" aria-controls="raiseMini" title="Phím E và Q">Dựng cơ <output id="raiseMiniOut"></output></button>
-    <input id="raiseMini" type="range" min="14" max="85" step="1" aria-label="Độ dựng cơ: dưới cùng là tự động" hidden>
+    <input id="raiseMini" type="range" min="2" max="85" step="1" aria-label="Độ dựng cơ: dưới cùng là tự động" hidden>
   </div>
 
   <!-- Walking round the table by touch -->

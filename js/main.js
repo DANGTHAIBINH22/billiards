@@ -10,6 +10,7 @@ import { ribbon, flightLine, arcPoints, disposeGroup } from './draw.js';
 import { buildRack, spotPosition, breakZone, inZone, nearestFree, rackKindOf, BREAK_BOX_Y, HEAD_STRING_X, HEAD_SPOT, RACK_KINDS } from './racks.js';
 import { createGame, groupOf, KINDS, struckTwice, touchingCue } from './rules.js';
 import { TIP_LIMIT, TIP_MAX, LESSON_ID, RAISE, validateScenario, decodeScenario, encodeScenario, scenarioFromState, shotToState } from './scenario.js';
+import { raiseStep } from './player/cue-pose.js';
 import { POCKET_NAMES, evaluateGoal } from './lesson.js';
 import { canOpenLesson, canUseFeature } from './site/access.js';
 import { markPassed } from './site/progress.js';
@@ -891,7 +892,7 @@ function syncUI() {
 /** The cue's slope: what the player asked for, and what it really is, which rails and balls may keep steeper. */
 function syncRaise() {
   const deg = state.raise * DEG;
-  const text = state.raise ? `${Math.round(Math.max(deg, body.elevation * DEG))}°` : 'tự động';
+  const text = state.raise ? `${Math.round(body.elevation * DEG)}°` : `tự động (${Math.round(body.elevation * DEG)}°)`;
   for (const id of ['raise', 'raiseMini']) $(id).value = state.raise ? Math.round(deg) : RAISE.min - 1;
   $('raiseOut').textContent = text;
   $('raiseMiniOut').textContent = `${Math.round(body.elevation * DEG)}°`;
@@ -935,7 +936,7 @@ function syncChalk() {
 }
 
 /** The player has left the tip contact alone, so it goes where the cue can lie flat. */
-const freeTip = () => !state.tipSet && !state.raise && state.shot.a === 0 && state.shot.b === 0;
+const freeTip = () => !state.tipSet && state.shot.a === 0 && state.shot.b === 0;
 const shownTip = () => (freeTip() ? body.tip : state.shot);
 
 /** Largest tip offset that cannot slip with the chalk that is left. */
@@ -1758,8 +1759,8 @@ function syncPlayBar() {
   $('crouchBox').hidden = !on || walking || (down && body.crouchLimit >= 1); // upright beside a steep cue there is nothing to choose
   $('crouch').hidden = !down;
   $('step').hidden = down;
-  $('crouchTop').textContent = down ? 'Cao' : 'Xa';
-  $('crouchEnd').textContent = down ? 'Thấp' : 'Gần';
+  $('crouchTop').textContent = down ? 'Mắt cao' : 'Xa';
+  $('crouchEnd').textContent = down ? 'Mắt thấp' : 'Gần';
   $('raiseCard').hidden = !on || walking || state.jump;
   const unfolded = raiseOpen || state.raise > 0;
   $('raiseMini').hidden = !unfolded;
@@ -1769,7 +1770,7 @@ function syncPlayBar() {
   $('walkPad').hidden = !pad;
   document.body.classList.toggle('player', on);
   document.body.classList.toggle('lefty', settings.hand === 'left');
-  document.body.classList.toggle('raised', state.raise > 0);
+  document.body.classList.toggle('raised', body.elevation * DEG >= 30 && state.raise > 0); // the player then stands beside the cue
   $('stance').textContent = down ? 'Đứng dậy' : 'Cúi xuống';
   $('roam').classList.toggle('on', walking);
   $('roam').setAttribute('aria-pressed', String(walking));
@@ -1809,7 +1810,7 @@ function hardPlace() {
   if (!body.bridge) return 'Thế này không kê được tay: thử hướng khác hoặc chạm cao hơn';
   const slope = Math.round(body.elevation * DEG);
   if (freeTip() && body.tip.b > 0.05) return `Bi sát vật cản: tự chạm cao cho cơ thoải, dốc ${slope}°`;
-  return slope >= 20 ? `Cơ phải dốc ${slope}° để vượt vật cản: chạm cao hơn thì đỡ dốc` : null;
+  return Math.round(body.flattest * DEG) >= 20 ? `Cơ phải dốc ${slope}° để vượt vật cản: chạm cao hơn thì đỡ dốc` : null;
 }
 
 function changeSetting(key, value) {
@@ -1904,15 +1905,11 @@ $('replay').addEventListener('click', () => (state.phase === 'replay' ? stopRepl
 // Browsers only let sound start from a gesture.
 for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => audio.unlock(), { capture: true });
 
-/** One press of Q or E: 2 degrees, from where the cue lies now. */
-const raiseStep = (sign) => {
-  if (sign < 0) return state.raise * DEG - 2;
-  return Math.max(RAISE.min, Math.round(Math.max(state.raise, body.elevation) * DEG) + 2);
-};
+/** One press of Q or E. */
 function raiseByKey(sign) {
   if (state.view === 'player' && state.stance === 'walking') toast('Đang đi quanh bàn. Bấm V để quay lại rồi dựng cơ.', 1800);
   else if (state.jump) setJumpSlope(state.elev * DEG + sign * 2);
-  else setRaise(raiseStep(sign));
+  else setRaise(raiseStep(state.raise * DEG, body.elevation * DEG, sign, RAISE.min, body.flattest * DEG));
 }
 const keys = new Set();
 let toldInput = false;

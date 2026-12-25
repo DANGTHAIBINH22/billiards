@@ -14,3 +14,4 @@
 | T-010 | [Cúi người theo thế tay, giữ Space để lấy lực, rà lại vật lý](T-010_2026-12-24_cui-nguoi-vat-ly-giu-space.md) | Done | 2026-12-24 |
 | T-011 | [Massé, đặt bi cái bằng ấn giữ, vạch xếp bi và break box](T-011_2026-12-24_masse-break-box-dat-bi-cai.md) | Done | 2026-12-24 |
 | T-012 | [Cơ, đầu tẩy, mặt bàn đúng số đo và chế độ chơi một người](T-012_2026-12-25_dung-cu-ban-va-che-do-mot-nguoi.md) | Done | 2026-12-25 |
+| T-013 | [Chỉnh cầu tay và cơ cao thấp](T-013_2026-12-25_cau-tay-cao-thap.md) | Done | 2026-12-25 |

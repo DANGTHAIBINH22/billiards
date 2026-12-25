@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { R, TABLE, POCKETS, createBall } from '../js/physics.js';
 import { FINGER_NAMES, FINGERS, solvePose, poseAt, bonesOf, shaftRadius, add, apply, SLEEVE, sleeveSize } from '../js/hand/rig.js';
-import { chooseBridge, jumpRadius, modelOf, posture, reach, shaftHeight, RAIL_TOP } from '../js/hand/bridge.js';
-import { cueElevation, railDistance, railHeight } from '../js/player/cue-pose.js';
+import { chooseBridge, glide, jumpRadius, modelOf, posture, reach, shaftHeight, RAIL_TOP } from '../js/hand/bridge.js';
+import { cueElevation, naturalTip, raiseStep, railDistance, railHeight } from '../js/player/cue-pose.js';
 
 const DEG = Math.PI / 180;
 const KINDS = ['open', 'closed', 'rail', 'raised'];
@@ -377,5 +377,102 @@ test('T-012.R6: lifting the cue off the cloth bridge does not throw the hand up 
     const p = chooseBridge(balls, 0, headers, { elev: deg * DEG, previous: last });
     assert.ok(Math.hypot(p.x - last.x, p.y - last.y) < 0.09, `${deg} deg: ${last.kind} to ${p.kind}, ${Math.hypot(p.x - last.x, p.y - last.y).toFixed(3)} m`);
     last = p;
+  }
+});
+
+// ---------- T-013: raising and lowering bridge and cue ----------
+const LEAST = 3;
+/** Presses of E or Q as main.js and body.js play them: slope asked for, slope and bridge it gives. */
+function presser(balls, angle, { preferred = 'open', tip = null } = {}) {
+  let asked = 0;
+  let place = null;
+  const lie = () => {
+    const raise = asked * DEG;
+    const tipB = tip ?? naturalTip(balls[0], angle, { balls, raise });
+    const elev = cueElevation(balls[0], angle, { tipB, balls, minimum: raise || undefined });
+    place = chooseBridge(balls, angle, headers, { preferred, tipB, elev, previous: place });
+    return { tipB, place, lies: (place?.elev ?? elev) / DEG, asked };
+  };
+  const flattest = cueElevation(balls[0], angle, { tipB: tip ?? naturalTip(balls[0], angle, { balls }), balls }) / DEG;
+  const press = (sign) => { asked = raiseStep(asked, lie().lies, sign, LEAST, flattest); return lie(); };
+  return { lie, press };
+}
+const SPOTS = {
+  'mid-table': [createBall(0, -0.3, 0)],
+  '5 cm off the rail': [createBall(0, -TABLE.hx + 0.05, 0)],
+  'frozen to the rail': [createBall(0, -TABLE.hx + R, 0)],
+  'ball 12 cm behind': [createBall(0, -0.3, 0), createBall(2, -0.42, 0)],
+};
+
+test('T-013.AC1: every press of E raises the cue by about 2 degrees, wherever the ball lies, and there is a hand for it', () => {
+  for (const [name, balls] of Object.entries(SPOTS)) for (const preferred of ['open', 'closed']) {
+    const p = presser(balls, 0, { preferred });
+    let last = p.lie();
+    for (let n = 0; n < 16; n++) {
+      const now = p.press(1);
+      const up = now.lies - last.lies;
+      assert.ok(up > 1 && up < 4.5, `${name}, ${preferred}: ${last.lies.toFixed(1)} to ${now.lies.toFixed(1)}`);
+      assert.ok(now.place, `${name}, ${preferred}: no hand at ${now.lies}`);
+      assert.ok(now.tipB <= last.tipB + 1e-9, 'a steeper cue never meets the ball higher');
+      last = now;
+    }
+  }
+});
+
+test('T-013.AC2: Q lowers it the same way, without presses that do nothing, down to where it lay before', () => {
+  for (const [name, balls] of Object.entries(SPOTS)) for (const tip of [null, 0]) {
+    const p = presser(balls, 0, { tip });
+    const flat = p.lie().lies;
+    for (let n = 0; n < 8; n++) p.press(1);
+    let idle = 0;
+    let now = p.lie();
+    for (let n = 0; now.asked > 0; n++) {
+      const next = p.press(-1);
+      if (now.lies - next.lies < 0.5) idle++;
+      assert.ok(now.lies - next.lies < 5, `${name}: ${now.lies.toFixed(1)} to ${next.lies.toFixed(1)}`);
+      assert.ok(n < 20, 'it comes to an end');
+      now = next;
+    }
+    assert.ok(idle <= 2, `${name}: ${idle} idle presses`);
+    assert.ok(Math.abs(now.lies - flat) < 1, `${name}: back at ${now.lies.toFixed(1)}, was ${flat.toFixed(1)}`);
+  }
+});
+
+test('T-013.AC3: the bridge is higher for follow and lower for draw, with the cue as level', () => {
+  const at = (tipB) => chooseBridge(SPOTS['mid-table'], 0, headers, { tipB, elev: cueElevation(SPOTS['mid-table'][0], 0, { tipB }) });
+  const [draw, centre, follow] = [at(-0.3), at(0), at(0.4)];
+  assert.ok(draw.height < centre.height - 0.004 && centre.height < follow.height - 0.008);
+  for (const p of [draw, centre, follow]) assert.ok(p.elev < 4 * DEG);
+});
+
+test('T-013.AC4: on the way from one height to the next the hand stays on the shot line and the shaft stays in the hand', () => {
+  const [cue] = SPOTS['mid-table'];
+  const make = (raise, angle, tipB = 0) => chooseBridge([cue], angle, headers, { tipB, elev: cueElevation(cue, angle, { tipB, minimum: raise * DEG }) });
+  for (const [a, b] of [[make(3, 0), make(8, 0)], [make(16, 0), make(30, 0.1)], [make(3, 0.2, -0.3), make(3, 0, 0.4)]]) {
+    assert.equal(a.kind, b.kind);
+    for (const k of [0.1, 0.4, 0.7, 0.95]) {
+      const p = glide(a, b, k, cue);
+      const off = -(p.x - cue.x) * Math.sin(b.angle) + (p.y - cue.y) * Math.cos(b.angle);
+      assert.ok(Math.abs(off) < 1e-9, `${off} m beside the line`);
+      const { header } = hands[p.kind];
+      const gap = gapToShaft(skinnedTo(hands[p.kind], posture(header, p)), p.height, p.elev, p.distance);
+      assert.ok(gap > -0.0035 && gap < 0.006, `${p.kind} at ${k}: ${(gap * 1000).toFixed(1)} mm`);
+    }
+    assert.ok(Math.abs(glide(a, b, 1, cue).x - b.x) < 1e-12);
+  }
+  const other = make(45, 0);
+  assert.equal(glide(make(3, 0), other, 0.5, cue), other, 'another bridge is made afresh');
+});
+
+test('T-013.AC5: with a ball just behind the cue ball there is a hand at every slope, clear of that ball and the cloth', () => {
+  for (const behind of [0.08, 0.1, 0.12, 0.16, 0.2]) for (const aside of [0, 0.03]) for (let raise = 0; raise <= 45; raise += 1.5) {
+    const balls = [createBall(0, -0.3, 0), createBall(2, -0.3 - behind, aside)];
+    const elev = cueElevation(balls[0], 0, { balls, minimum: raise ? raise * DEG : undefined });
+    const p = chooseBridge(balls, 0, headers, { elev });
+    const what = `ball ${behind} m behind, ${aside} aside, cue at ${(elev / DEG).toFixed(0)}`;
+    assert.ok(p, `no hand: ${what}`);
+    if (p.kind !== 'free' || p.elev >= 28 * DEG) continue;
+    const skin = skinnedTo(hands[modelOf(p.kind)], posture(headers[modelOf(p.kind)], p));
+    assert.ok(Math.min(...skin.map((q) => q[2])) > 0, `in the cloth: ${what}`);
   }
 });

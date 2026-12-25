@@ -2,7 +2,7 @@
 // lies here: its slope and tip contact go to the physics (ADR-0004), everything else is only a picture.
 import * as THREE from 'three';
 import { R } from '../physics.js';
-import { chooseBridge } from '../hand/bridge.js';
+import { chooseBridge, glide } from '../hand/bridge.js';
 import { cueElevation, followRoom, followThrough, naturalTip, pullFor, strokeTimeline } from './cue-pose.js';
 import { createRoam } from './roam.js';
 import { WALK_IN, STANCE_FOV, STEP, carriesCue, crouchLimit, nearLimit, eyeFor, verticalFov, blendStance } from './stance.js';
@@ -12,6 +12,7 @@ const NO_HAND_PULL = 0.2; // m of backstroke when no bridge fits
 const CROWDED = 0.05; // m: a ball this close to the hand or shaft after the shot makes the player lift them
 const FULL_TURN = 2 * Math.PI;
 const BEND = 9; // 1/s: how fast the head follows a change of crouch or cue
+const RISE = 16; // 1/s: how fast hand and cue get to a new height
 
 const _back = new THREE.Vector3();
 const _up = new THREE.Vector3();
@@ -32,6 +33,8 @@ export function createBody({ camera, cues }) {
   let hand = null; // arrives later: the game is playable while it loads, and without it
   let bridge = null;
   let elevation = 0;
+  let flattest = 0;
+  let drawn = null; // { elev, place }: how cue and hand are shown, on their way to `elevation` and `bridge`
   let maxPull = NO_HAND_PULL;
   let maxFollow = 0;
   let address = null; // { x, y, angle, a, b, kind }: frozen when the ball is struck
@@ -56,12 +59,14 @@ export function createBody({ camera, cues }) {
     const cue = balls[0];
     const jump = kind === 'jump';
     const tipA = shot.a;
-    const tipB = freeTip && !jump && !raise && cue.active ? naturalTip(cue, shot.angle, { balls }) : shot.b;
+    const tipB = freeTip && !jump && cue.active ? naturalTip(cue, shot.angle, { balls, raise }) : shot.b;
+    if (!address || address.x !== cue.x || address.y !== cue.y || address.kind !== kind) drawn = null; // another shot: nothing to glide from
     address = { x: cue.x, y: cue.y, angle: shot.angle, a: tipA, b: tipB, kind, active: cue.active };
     lifted = false;
     lefty = settings.hand === 'left';
     const minimum = jump ? jumpElev : raise || undefined;
     elevation = cueElevation(cue, shot.angle, { tipA, tipB, balls, minimum });
+    flattest = !raise || jump ? elevation : cueElevation(cue, shot.angle, { tipA, tipB: freeTip ? naturalTip(cue, shot.angle, { balls }) : tipB, balls });
     bridge = null;
     if (hand && cue.active) {
       bridge = chooseBridge(balls, shot.angle, hand.hands, {
@@ -79,8 +84,8 @@ export function createBody({ camera, cues }) {
     for (const k of Object.keys(cues)) cues[k].visible = k === kind && active && !lifted;
     const cx = Math.cos(angle);
     const sy = Math.sin(angle);
-    const ce = Math.cos(elevation);
-    const se = Math.sin(elevation);
+    const ce = Math.cos(drawn.elev);
+    const se = Math.sin(drawn.elev);
     _back.set(-cx * ce, se, sy * ce); // tip -> butt
     _up.set(cx * se, ce, -sy * se);
     _right.set(sy, 0, cx);
@@ -103,6 +108,8 @@ export function createBody({ camera, cues }) {
     get bridge() { return bridge; },
     /** Slope (rad) and tip contact the ball will be struck with. */
     get elevation() { return elevation; },
+    /** The slope it would have if the player had not raised it. */
+    get flattest() { return flattest; },
     get tip() { return { a: address?.a ?? 0, b: address?.b ?? 0 }; },
     /** Crouch level the cue does not let the head go under. */
     get crouchLimit() { return crouchLimit(elevation); },
@@ -139,10 +146,15 @@ export function createBody({ camera, cues }) {
     /** Draw hand and cue. The arm has no body to belong to, so it is only shown through the player's own eyes. */
     draw(dt, { ownEyes, cueShown }) {
       if (!address) return;
+      const k = drawn ? 1 - Math.exp(-dt * RISE) : 1;
+      drawn = {
+        elev: drawn ? drawn.elev + (elevation - drawn.elev) * k : elevation,
+        place: drawn ? glide(drawn.place, bridge, k, address) : bridge,
+      };
       poseCue();
       if (!cueShown) for (const cue of Object.values(cues)) cue.visible = false;
       if (!hand) return;
-      hand.set(ownEyes && cueShown && address.active && !lifted ? bridge : null);
+      hand.set(ownEyes && cueShown && address.active && !lifted ? drawn.place : null);
       hand.update(dt, offset);
     },
 
