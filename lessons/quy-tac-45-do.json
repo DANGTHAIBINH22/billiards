@@ -8,7 +8,7 @@
     { "id": 1, "x": 0.7, "y": -0.051 }
   ],
   "shot": { "angle": -10.54, "power": 27, "a": 0, "b": 0 },
-  "demo": { "angle": -10.54, "power": 37, "a": 0, "b": 0 },
+  "demo": { "angle": -10.54, "power": 38, "a": 0, "b": 0 },
   "goal": { "noScratch": true, "cueRails": 2, "pot": [{ "ball": 1, "pocket": 1 }], "cueZone": { "x": -0.02, "y": 0.12, "r": 0.22 } },
   "lines": "aim",
   "view": "top"

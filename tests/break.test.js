@@ -90,9 +90,9 @@ test('9-ball low rack, wing break, full hit on the 1-ball: the near wing ball dr
   }
 });
 
-test('9-ball low rack, wing break a little under 3/4 ball: the 1-ball goes one rail and drops in the head corner on the breaker\'s side', () => {
+test('9-ball low rack, wing break about 2/3 ball: the 1-ball goes one rail and drops in the head corner on the breaker\'s side', () => {
   for (const speed of [7, 8, 9]) {
-    for (const thick of [0.7, 0.72]) {
+    for (const thick of [0.64, 0.66, 0.68]) {
       assert.equal(breakShot('9low', WING, thick, speed, -0.25).pots[1], HEAD_CORNER_NEAR, `${speed} m/s, thickness ${thick}`);
     }
   }
@@ -194,8 +194,7 @@ test('9-ball low rack, straight break with a little follow: the cue ball rebound
 
 test('9-ball low rack, side break with slight follow: the cue ball bounces back and squats in the middle half of the table', () => {
   // Billiards Digest, January 2021. The harder the hit, the more follow it takes: 1.5 to 2 mm above the centre.
-  // At 9 m/s it still holds from most spots (4 of 6): by then the other balls decide.
-  for (const [speed, b] of [[6, 0.05], [7, 0.06], [8, 0.08]]) {
+  for (const [speed, b] of [[6, 0.05], [7, 0.06], [8, 0.07], [9, 0.08]]) {
     const held = [-0.5, -0.51, -0.52, -0.53, -0.54, -0.55].filter((y) => {
       const { cue } = breakShot('9low', y, 1, speed, b);
       return cue.active && Math.abs(cue.x) < TABLE.hx / 2;

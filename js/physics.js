@@ -23,6 +23,12 @@ export const PARAMS = {
   contactMax: 0.02, // s, safety limit on one contact window
   eCushion: 0.9, // a rolling ball met square on comes back at 0.82 of its speed up to 3.5 m/s (measured, Mathavan 2009)
   eCushionLoss: 0.02, // of that lost per m/s above it: the rubber gives more than it returns
+  // A ball that runs along the rubber as it hits it comes off lower: it loses up to this share of eCushion, all of it from
+  // 32 degrees to the rail (cos^2 = 0.72) down. Fitted to the rebounds measured in TP B.11 and to the wide 2-to-1 kick lines,
+  // which no fixed restitution matches. Not used at the jaws and facings: a pocket takes hard balls too easily with it.
+  glance: 0.36,
+  glanceFull: 0.72,
+  glancePower: 3,
   muCushionW: 0.45, // ball-cushion friction: the rubber grips. At 0.3 a rolling ball slid along it and fell short of the 2-to-1 kick lines
   ballMass: 0.17, // kg
   cushionHeight: 0.635 * 2 * R, // cushion nose height above the cloth (WPA: 63.5% of ball diameter)
@@ -352,11 +358,11 @@ function advance(b, dt, events, tNow) {
  * Top/back spin and side spin therefore change at the cushion, and the ball keeps its remaining slip (the curve after
  * a bounce) instead of being forced back to rolling.
  * Frame: y = into the cushion, x = along it (y cross z), z up. (mx, my) = unit normal pointing into the table.
+ * `cut`: a jaw or facing of a pocket rather than the straight rail.
  */
-function cushion(b, mx, my, events, t) {
+function cushion(b, mx, my, events, t, cut = false) {
   const vn = b.vx * mx + b.vy * my;
   if (vn >= 0) return;
-  const e = Math.max(0.6, PARAMS.eCushion - PARAMS.eCushionLoss * Math.max(0, -vn - 3.5));
   const yx = -mx;
   const yy = -my;
   const xx = yy;
@@ -373,6 +379,13 @@ function cushion(b, mx, my, events, t) {
   const sinT = (PARAMS.cushionHeight - R) / R;
   const cosT = Math.sqrt(1 - sinT * sinT);
   const factor = 5 / (2 * M * R);
+  // Speed along the rubber, for the loss at a glancing hit. Running side rolls the ball along it instead of rubbing: half
+  // of what it takes off the rub counts, which is what keeps the corner-5 and plus systems right.
+  const rub = (Math.sign(vx) * (vx + wy * R * sinT - wz * R * cosT)) / (1 + sinT); // the ball's own speed if it rolls without side
+  const run = Math.max(0, Math.min(Math.abs(vx), (Math.abs(vx) + rub) / 2));
+  const along = (run * run) / (run * run + vn * vn);
+  const glance = cut ? 1 : 1 - PARAMS.glance * Math.min(1, along / PARAMS.glanceFull) ** PARAMS.glancePower;
+  const e = glance * Math.max(0.6, PARAMS.eCushion - PARAMS.eCushionLoss * Math.max(0, -vn - 3.5));
   const dp = (M * vy) / PARAMS.cushionSteps;
   // Coulomb friction would chatter around zero slip: ramp it up over a small slip speed.
   const ramp = (s) => Math.min(1, s / 0.01);
@@ -420,14 +433,14 @@ function bounceOffJaws(b, events, t) {
     if (d >= min || d < 1e-9) continue;
     b.x = k.x + (dx / d) * min;
     b.y = k.y + (dy / d) * min;
-    cushion(b, dx / d, dy / d, events, t);
+    cushion(b, dx / d, dy / d, events, t, true);
   }
   for (const f of FACINGS) {
     const gap = facingGap(b, f);
     if (gap >= -1e-9 || gap < -R || !onFacing(b.x, b.y, f)) continue;
     b.x -= gap * f.nx;
     b.y -= gap * f.ny;
-    cushion(b, f.nx, f.ny, events, t);
+    cushion(b, f.nx, f.ny, events, t, true);
   }
 }
 
@@ -667,8 +680,8 @@ export function stepWorld(balls, dt, events, t = 0) {
       else if (hit.tip) { if (b.stick) secondHit(b, events, now); }
       else if (hit.k) {
         const d = Math.hypot(b.x - hit.k.x, b.y - hit.k.y);
-        cushion(b, (b.x - hit.k.x) / d, (b.y - hit.k.y) / d, events, now);
-      } else if (hit.f) cushion(b, hit.f.nx, hit.f.ny, events, now);
+        cushion(b, (b.x - hit.k.x) / d, (b.y - hit.k.y) / d, events, now, true);
+      } else if (hit.f) cushion(b, hit.f.nx, hit.f.ny, events, now, true);
       else {
         if (hit.nx) b.x = -hit.nx * WALL_X;
         else b.y = -hit.ny * WALL_Y;

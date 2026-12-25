@@ -1,7 +1,7 @@
 // The table against measurements of real ones. Every figure has its source in docs/research/2026-12-25_co-dau-co-va-ban.md
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PARAMS, POCKETS, R, TABLE, createBall, isMoving, setClothSpeed, simulate, stepWorld, strike } from '../js/physics.js';
+import { PARAMS, POCKETS, R, TABLE, createBall, isMoving, rollVelocity, setClothSpeed, simulate, stepWorld, strike } from '../js/physics.js';
 import { predict } from '../js/aim.js';
 import { BREAK_BOX_Y, buildRack } from '../js/racks.js';
 import { cueSpec } from '../js/gear.js';
@@ -221,7 +221,7 @@ const RAIL = TABLE.hy + DIAMOND_BACK;
 function kick([ax, ay], [bx, by], v, side = 0) {
   const dir = Math.atan2(by - ay, bx - ax);
   // First point of the line well clear of the rails behind the shooter.
-  const start = Math.max((-TABLE.hy + 0.2 - ay) / Math.sin(dir), ax < -TABLE.hx ? (-TABLE.hx + 0.2 - ax) / Math.cos(dir) : 0);
+  const start = Math.max((-TABLE.hy + 0.2 - ay) / Math.sin(dir), Math.abs(ax) > TABLE.hx ? (Math.sign(ax) * (TABLE.hx - 0.2) - ax) / Math.cos(dir) : 0);
   const b = rolling(ax + start * Math.cos(dir), ay + start * Math.sin(dir), v, dir);
   b.wz = (side * v * 2.5) / R;
   const path = [[b.x, b.y]];
@@ -248,6 +248,33 @@ test('T-012.AC17 one rail, rolling, no side: every 2-to-1 line leads to the corn
   for (const v of [1, 1.5, 2]) for (const n of [2, 3, 4, 5]) {
     const k = kick([-TABLE.hx + n * DIAMOND, -RAIL], [-TABLE.hx + (n * DIAMOND) / 2, RAIL], v);
     between((-TABLE.hx - crossing(k, 1, -TABLE.hy)) / DIAMOND, -0.1, 0.1, `${n} to ${n / 2} at ${v} m/s, diamonds long`);
+  }
+});
+
+test('T-012.AC26 one rail at a wide angle: long from 6 diamonds on, about 2/3 of a diamond on the 9 line', () => {
+  // Billiards Digest, June 2010: from close to 9, a third of a diamond of aim takes it back; January 2024: 6 to 3 is long.
+  const long = (n, v) => (-TABLE.hx - crossing(kick([-TABLE.hx + n * DIAMOND, -RAIL], [-TABLE.hx + (n * DIAMOND) / 2, RAIL], v), 1, -TABLE.hy)) / DIAMOND;
+  for (const v of [1, 1.5]) {
+    between(long(9, v), 0.5, 0.8, `9 to 4.5 at ${v} m/s`);
+    between(long(6, v), 0.05, 0.3, `6 to 3 at ${v} m/s`);
+    assert.ok(long(6, v) > long(5, v) && long(8, v) > long(6, v), `further round, longer, at ${v} m/s`);
+  }
+});
+
+test('T-012.AC26 a rolling ball leaves the rail, once it has curved, at the angles measured by Alciatore and Jewett', () => {
+  // TP B.11: slow rolling ball, no side, angles to the rail. The last column is what is left to explain.
+  for (const [into, out, off] of [[10, 3.5, 1.5], [20, 8.4, 1.5], [30, 16.9, 1.5], [40, 25.2, 4], [50, 35.7, 5.5], [60, 48.7, 4.5], [70, 64.1, 1.5], [80, 75.5, 2]]) {
+    const b = rolling(-0.9, TABLE.hy - R - 0.002, 1, into * DEG);
+    run([b], (e) => e.length, 1 / 4800);
+    const { vx, vy } = rollVelocity(b);
+    between(Math.atan2(-vy, vx) / DEG, out - off, out + off, `${into} degrees in`);
+  }
+});
+
+test('T-012.AC26 running side sends a one-rail kick longer at every angle, a hair of it too', () => {
+  for (const n of [3, 5, 6, 8.9]) {
+    const at = [0, -0.1, -0.2, -0.3].map((side) => -crossing(kick([-TABLE.hx + n * DIAMOND, -RAIL], [-TABLE.hx + (n * DIAMOND) / 2, RAIL], 1.5, side), 1, -TABLE.hy));
+    for (let i = 1; i < at.length; i++) assert.ok(at[i] > at[i - 1], `line ${n}: ${at.map((x) => x.toFixed(3))}`);
   }
 });
 
