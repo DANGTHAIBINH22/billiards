@@ -20,7 +20,11 @@
       <div class="pl" id="pl0"><b class="nm"></b><span class="grp"></span><span class="pots"></span><span class="foul"></span></div>
       <div class="pl" id="pl1"><b class="nm"></b><span class="grp"></span><span class="pots"></span><span class="foul"></span></div>
     </div>
-    <p id="scoreMsg"></p>
+    <div class="foot">
+      <p id="scoreMsg"></p>
+      <p id="callLine" hidden></p>
+      <button id="moveCue" hidden>Đặt lại bi cái sau vạch đầu (−1 điểm)</button>
+    </div>
   </section>
 
   <!-- Lesson card (scenario with a goal) -->
@@ -55,11 +59,14 @@
     <div class="topbar">
       <a id="homeLink" class="homeLink" href="/">← Trang chính</a>
       <button id="menuBtn">☰ Ván mới</button>
+      <span class="iconRow">
+        <button class="muteBtn" aria-label="Tắt tiếng" aria-pressed="false">🔊</button>
+        <button class="settingsBtn" aria-label="Cài đặt">⚙</button>
+      </span>
       <div class="seg" id="views" role="group" aria-label="Góc nhìn">
         <button data-view="persp" class="on" title="Phím 1">3D</button>
         <button data-view="top" title="Phím 2">Trên</button>
-        <button data-view="cue" title="Phím 3">Sau cơ</button>
-        <button data-view="fps" title="Phím 4">Đứng chơi</button>
+        <button data-view="player" title="Phím 3: cúi, phím 4: đứng">Người chơi</button>
         <button data-view="cheek" title="Phím 5">Ngắm má</button>
       </div>
     </div>
@@ -91,7 +98,19 @@
       <label for="power">Lực đánh <output id="powerOut"></output></label>
       <input id="power" type="range" min="1" max="100" step="1" value="35">
       <label class="check" id="breakPowerBox" hidden><input id="breakPower" type="checkbox"> Lực phá (thang lực tới 10,5 m/s)</label>
-      <label class="check"><input id="jumpCue" type="checkbox"> Gậy nhảy (jump cue)</label>
+      <div id="raiseBox">
+        <label for="raise">Dựng cơ (massé) <output id="raiseOut"></output></label>
+        <input id="raise" type="range" min="14" max="85" step="1">
+      </div>
+      <div id="cueBox">
+      <h3>Cơ đang cầm</h3>
+      <div class="seg" id="cueKind" role="group" aria-label="Cơ đang cầm">
+        <button data-cue="play">Cơ đánh</button>
+        <button data-cue="break" title="Tẩy phenolic: bi nhanh hơn, bạt nhiều hơn">Cơ phá</button>
+        <button data-cue="jump" title="Ngắn, nhẹ, tẩy cứng">Cơ nhảy</button>
+      </div>
+      <button id="chalk" title="Phím X" hidden>Bôi lơ</button>
+      </div>
       <div id="jumpBox" hidden>
         <label for="elev">Độ nâng gậy <output id="elevOut"></output></label>
         <input id="elev" type="range" min="10" max="60" step="1" value="35">
@@ -126,10 +145,10 @@
     </div>
 
     <div class="group" id="linesGroup">
-      <h3>Đường bi</h3>
-      <div class="seg" id="lines" role="group">
-        <button data-lines="off">Tắt</button>
-        <button data-lines="aim" class="on">Đường ngắm</button>
+      <h3>Mức trợ giúp</h3>
+      <div class="seg" id="lines" role="group" aria-label="Mức trợ giúp">
+        <button data-lines="off" title="Như bàn thật: không đường ngắm, không số đo">Thật</button>
+        <button data-lines="aim" class="on">Ngắm</button>
         <button data-lines="full">Đầy đủ</button>
       </div>
       <label for="horizon">Độ dài dự đoán <output id="horizonOut"></output></label>
@@ -138,6 +157,7 @@
 
     <div class="group" id="callGroup" hidden>
       <h3>Gọi lỗ <span id="callInfo"></span></h3>
+      <div class="call-balls" id="callBalls" aria-label="Chọn bi để gọi" hidden></div>
       <div class="pockets" id="pocketBtns">
         <button data-pocket="2">Góc T-trái</button><button data-pocket="5">Giữa trên</button><button data-pocket="3">Góc T-phải</button>
         <button data-pocket="0">Góc D-trái</button><button data-pocket="4">Giữa dưới</button><button data-pocket="1">Góc D-phải</button>
@@ -169,7 +189,7 @@
     </div>
 
     <div class="group" id="pushGroup" hidden>
-      <label class="check"><input id="pushOut" type="checkbox"> Push-out (9-ball, cú sau phá)</label>
+      <label class="check"><input id="pushOut" type="checkbox"> Push-out (9 và 10 bi, cú sau phá)</label>
     </div>
 
     <div class="actions">
@@ -182,6 +202,168 @@
 
   <button id="panelToggle" aria-expanded="true" aria-controls="panel">Điều khiển</button>
 
+  <!-- Last shot, and the way to its replay -->
+  <section id="shotCard" class="card" hidden>
+    <p id="shotText" role="status"></p>
+    <button id="replay">Xem lại</button>
+  </section>
+
+  <!-- Everything needed to play from the player's own eyes -->
+  <section id="playBar" class="card" aria-label="Chơi" hidden>
+    <span class="tipWrap"><canvas id="tipMini" width="64" height="64" aria-label="Chọn điểm chạm trên bi cái"></canvas><output id="slipMini" hidden></output></span>
+    <button id="stance">Cúi xuống</button>
+    <button id="roam" aria-pressed="false" aria-label="Đi quanh bàn" title="Phím V">Đi quanh</button>
+    <div class="seg" id="bridge" role="group" aria-label="Kiểu cầu tay">
+      <button data-bridge="open">Cầu hở</button>
+      <button data-bridge="closed">Cầu khép</button>
+    </div>
+    <div class="miniPower">
+      <label for="powerMini">Lực <output id="powerMiniOut"></output></label>
+      <input id="powerMini" type="range" min="1" max="100" step="1" value="35">
+    </div>
+    <button id="chalkMini" title="Bôi lơ (phím X)" hidden>Lơ</button>
+    <button id="breakMini" aria-pressed="false" hidden>Lực phá</button>
+    <button id="shootMini" class="primary">Bắn</button>
+    <span class="iconRow">
+      <button class="muteBtn" aria-label="Tắt tiếng" aria-pressed="false">🔊</button>
+      <button class="settingsBtn" aria-label="Cài đặt">⚙</button>
+    </span>
+  </section>
+
+  <!-- Down: how low the player is over the cue. Standing: how far from the cue ball -->
+  <label id="crouchBox" class="card" hidden>
+    <span id="crouchTop">Cao</span>
+    <input id="crouch" type="range" min="0" max="1" step="0.01" aria-label="Độ cúi: dưới cùng là cúi sát cơ">
+    <input id="step" type="range" min="0.4" max="2.6" step="0.01" aria-label="Đứng xa hay gần bi cái: dưới cùng là gần nhất" title="Phím W và S" hidden>
+    <span id="crouchEnd">Thấp</span>
+  </label>
+
+  <!-- How steeply the cue is held: a masse. Folded away until it is wanted -->
+  <div id="raiseCard" class="card" hidden>
+    <button id="raiseToggle" aria-expanded="false" aria-controls="raiseMini" title="Phím E và Q">Dựng cơ <output id="raiseMiniOut"></output></button>
+    <input id="raiseMini" type="range" min="14" max="85" step="1" aria-label="Độ dựng cơ: dưới cùng là tự động" hidden>
+  </div>
+
+  <!-- Walking round the table by touch -->
+  <div id="walkPad" role="group" aria-label="Bước đi quanh bàn" hidden>
+    <button data-key="KeyA" aria-label="Sang trái">◀</button>
+    <button data-key="KeyW" aria-label="Lại gần bàn">▲</button>
+    <button data-key="KeyS" aria-label="Lùi ra xa">▼</button>
+    <button data-key="KeyD" aria-label="Sang phải">▶</button>
+  </div>
+
+  <!-- Power while the space bar or the button is held -->
+  <div id="charge" class="card" hidden>
+    <span>Lực <output id="chargeOut">0%</output></span>
+    <div class="track"><div id="chargeFill"></div></div>
+  </div>
+
+  <dialog id="settings">
+    <form method="dialog" id="settingsForm">
+      <h2>Cài đặt</h2>
+      <fieldset>
+        <legend>Cầu tay</legend>
+        <div class="radioRow">
+          <label><input type="radio" name="bridge" value="open"> Hở</label>
+          <label><input type="radio" name="bridge" value="closed"> Khép</label>
+        </div>
+        <div class="radioRow">
+          <label><input type="radio" name="hand" value="right"> Thuận phải</label>
+          <label><input type="radio" name="hand" value="left"> Thuận trái</label>
+        </div>
+        <label><input type="checkbox" name="glove"> Đeo găng ba ngón</label>
+        <label class="stack">Màu da
+          <select name="skin">
+            <option value="light">Sáng</option>
+            <option value="tan">Rám</option>
+            <option value="brown">Nâu</option>
+            <option value="dark">Sẫm</option>
+          </select>
+        </label>
+      </fieldset>
+      <fieldset>
+        <legend>Cơ đánh</legend>
+        <label class="stack">Độ cứng tẩy (đầu cơ)
+          <select name="tip">
+            <option value="soft">Mềm (S)</option>
+            <option value="medium">Vừa (M)</option>
+            <option value="hard">Cứng (H)</option>
+          </select>
+        </label>
+        <label class="stack">Cỡ tẩy
+          <select name="tipSize">
+            <option value="small">Nhỏ, 11,8 mm</option>
+            <option value="medium">Vừa, 12,5 mm</option>
+            <option value="large">To, 13 mm</option>
+          </select>
+        </label>
+        <label class="stack">Ngọn cơ
+          <select name="shaft">
+            <option value="maple">Gỗ thường</option>
+            <option value="low">Ít bạt (carbon, low deflection)</option>
+          </select>
+        </label>
+        <p class="note" id="gearNote"></p>
+        <label><input type="checkbox" name="autoChalk"> Tự bôi lơ sau mỗi cú</label>
+        <label><input type="checkbox" name="handError"> Đẩy lệch tay thì cú đánh lệch theo (ở mức trợ giúp "Thật")</label>
+      </fieldset>
+      <fieldset>
+        <legend>Bàn</legend>
+        <label class="stack">Nỉ
+          <select name="clothSpeed">
+            <option value="slow">Chậm (cũ, ẩm)</option>
+            <option value="medium">Vừa (chuẩn thi đấu)</option>
+            <option value="fast">Nhanh (mới, khô)</option>
+          </select>
+        </label>
+        <label class="stack">Mẫu bàn
+          <select name="table">
+            <option value="modernBlack">Hiện đại đen</option>
+            <option value="modernGrey">Hiện đại xám</option>
+            <option value="classic">Gỗ cổ điển</option>
+          </select>
+        </label>
+        <label class="stack">Màu nỉ
+          <select name="cloth">
+            <option value="blue">Xanh dương</option>
+            <option value="green">Xanh lá</option>
+            <option value="grey">Xám</option>
+          </select>
+        </label>
+        <label><input type="checkbox" name="marks"> Vạch kẻ trên nỉ (vạch đầu bàn, khung xếp bi, break box)</label>
+      </fieldset>
+      <fieldset>
+        <legend>Đẩy cơ và góc nhìn</legend>
+        <label class="stack">Phím Space và nút Bắn
+          <select name="space">
+            <option value="preset">Đánh với lực cài sẵn</option>
+            <option value="hold">Giữ để lấy lực</option>
+          </select>
+        </label>
+        <label class="stack" for="sensitivity">Độ nhạy khi đẩy cơ <output id="sensitivityOut"></output></label>
+        <input id="sensitivity" name="sensitivity" type="range" min="0.4" max="2.5" step="0.1">
+        <label class="stack" for="fov">Độ rộng góc nhìn <output id="fovOut"></output></label>
+        <input id="fov" name="fov" type="range" min="28" max="60" step="1">
+        <label><input type="checkbox" name="ghost"> Bi cái trong suốt khi cúi (khi bật trợ giúp)</label>
+      </fieldset>
+      <fieldset>
+        <legend>Âm thanh và hình</legend>
+        <label class="stack" for="volume">Âm lượng <output id="volumeOut"></output></label>
+        <input id="volume" name="volume" type="range" min="0" max="1" step="0.05">
+        <label><input type="checkbox" name="muted"> Tắt tiếng</label>
+        <label class="stack">Chất lượng hình
+          <select name="quality">
+            <option value="auto">Tự chọn theo máy</option>
+            <option value="low">Thấp</option>
+            <option value="medium">Vừa</option>
+            <option value="high">Cao</option>
+          </select>
+        </label>
+      </fieldset>
+      <button class="primary">Xong</button>
+    </form>
+  </dialog>
+
   <!-- New game -->
   <dialog id="menu">
     <form method="dialog" id="menuForm">
@@ -190,6 +372,9 @@
         <legend>Chế độ</legend>
         <label><input type="radio" name="mode" value="practice" checked> Luyện tập</label>
         <label><input type="radio" name="mode" value="match"> Ván 2 người (luật WPA)</label>
+        <label><input type="radio" name="mode" value="ghost"> Một mình: đấu bóng ma</label>
+        <label><input type="radio" name="mode" value="qskills"> Một mình: kiểm tra Q-Skills</label>
+        <p class="note" id="modeNote" hidden></p>
       </fieldset>
       <fieldset id="ruleSet">
         <legend>Môn chơi</legend>
@@ -199,8 +384,15 @@
       </fieldset>
       <fieldset id="rack9" hidden>
         <legend>Khuôn 9 bi</legend>
-        <label><input type="radio" name="rack9" value="9low" checked> Xếp thấp (bi 1 trên foot spot)</label>
-        <label><input type="radio" name="rack9" value="9high"> Xếp cao (bi 9 trên foot spot)</label>
+        <label><input type="radio" name="rack9" value="9low"> Xếp thấp (bi 1 trên chấm cuối bàn)</label>
+        <label><input type="radio" name="rack9" value="9high" checked> Xếp cao (bi 9 trên chấm cuối bàn, phá trong break box)</label>
+        <label id="threeBall"><input type="checkbox" name="threeBall" checked> Luật ba bi: phá phải có ít nhất 3 bi vào lỗ hoặc qua vạch đầu bàn</label>
+      </fieldset>
+      <fieldset id="race" hidden>
+        <legend>Chạm</legend>
+        <label><input type="radio" name="race" value="3"> 3 ván</label>
+        <label><input type="radio" name="race" value="5" checked> 5 ván</label>
+        <label><input type="radio" name="race" value="7"> 7 ván</label>
       </fieldset>
       <div class="names" id="names" hidden>
         <input name="p0" placeholder="Tên người chơi 1" maxlength="18" value="Người chơi 1">
@@ -233,6 +425,7 @@
 
   <div id="winner" class="card" hidden>
     <h2 id="winnerText"></h2>
+    <p id="winnerNote"></p>
     <button id="winnerBtn" class="primary">Ván mới</button>
   </div>
 

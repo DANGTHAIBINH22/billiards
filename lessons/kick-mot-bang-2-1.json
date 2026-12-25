@@ -1,0 +1,17 @@
+{
+  "v": 1,
+  "id": "kick-mot-bang-2-1",
+  "title": "Kick một băng: đường 2-1",
+  "prompt": "Bi 1 nằm sát lỗ góc dưới-phải và bị hai bi chắn. Hãy đánh bi cái chạm băng dài phía trên trước rồi mới tới bi 1. Đếm điểm trên băng từ lỗ góc đó: cơ đi qua điểm 5 ở băng dưới thì ngắm vào điểm 2,5 ở băng trên, tức một nửa. Cú khởi đầu đang ngắm vào điểm 3 nên bi cái về thiếu. Đánh giữa bi, không phê, lực vừa.",
+  "balls": [
+    { "id": 0, "x": -0.084, "y": -0.3 },
+    { "id": 1, "x": 1.2, "y": -0.585 },
+    { "id": 2, "x": 0.4, "y": -0.41 },
+    { "id": 3, "x": 0.4, "y": -0.35 }
+  ],
+  "shot": { "angle": 68.68, "power": 28, "a": 0, "b": 0 },
+  "demo": { "angle": 61.43, "power": 28, "a": 0, "b": 0 },
+  "goal": { "firstContact": 1, "cueRails": 1, "noScratch": true },
+  "lines": "aim",
+  "view": "top"
+}

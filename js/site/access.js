@@ -11,6 +11,7 @@ const RANK = { free: 0, pro: 1 };
 /** Lowest plan that may use each simulator feature. All free for now. */
 export const FEATURES = {
   match: 'free', // two-player games
+  solo: 'free', // one-player games that keep score
   share: 'free', // share-link for the table
   fullLines: 'free', // full path prediction
   slowmo: 'free', // slow motion

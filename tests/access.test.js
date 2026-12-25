@@ -39,7 +39,7 @@ test('an unrecognised plan is treated as free', () => {
 });
 
 test('every declared simulator feature is open today, and a pro-only feature would lock for free', () => {
-  assert.deepEqual(Object.keys(FEATURES).sort(), ['breakPower', 'fullLines', 'match', 'share', 'slowmo']);
+  assert.deepEqual(Object.keys(FEATURES).sort(), ['breakPower', 'fullLines', 'match', 'share', 'slowmo', 'solo']);
   for (const key of Object.keys(FEATURES)) {
     assert.equal(canUseFeature(key), true, key);
     assert.equal(canUseFeature(key, pro), true, key);

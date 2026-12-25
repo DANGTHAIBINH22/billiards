@@ -81,6 +81,26 @@
       ]
     },
     {
+      "id": "kick",
+      "title": "Kick: đánh băng trước",
+      "lessons": [
+        {
+          "id": "kick-mot-bang-2-1",
+          "title": "Kick một băng: đường 2-1",
+          "summary": "Đếm điểm trên băng để chạm bi bị che qua một băng.",
+          "intro": "Khi bi phải đánh bị che, bạn có thể cho bi cái chạm băng trước. Cách đếm dễ nhất là đường 2‑1: lấy đích làm số 0, cơ đi qua điểm nào ở băng gần thì ngắm vào nửa số đó ở băng đối diện. Cách này đúng khi bi cái lăn đều, đánh giữa bi và lực vừa. Chỉ cần lệch phê một chút hoặc đánh mạnh là bi về sai chỗ; từ điểm 6 trở lên thì trên bàn thật bi thường đi dài hơn.",
+          "tier": "free"
+        },
+        {
+          "id": "kick-ba-bang-goc-5",
+          "title": "Kick nhiều băng: hệ góc 5",
+          "summary": "Lấy số cơ trừ số băng đầu để biết bi cái tới đâu.",
+          "intro": "Hệ góc 5 dùng cho kick hai, ba băng, bắt đầu từ băng dài. Cơ đi qua lỗ góc là số 5, mỗi điểm trên băng dài giảm nửa số, mỗi điểm trên băng ngắn tăng một số. Lấy số đó trừ số ở băng đầu thì ra điểm bi cái tới ở băng thứ ba. Hệ này cần bi cái lăn đều và có phê thuận. Mỗi bàn chạy hơi khác nhau, nên trước khi đấu hãy thử một đường chuẩn.",
+          "tier": "free"
+        }
+      ]
+    },
+    {
       "id": "pha-bi",
       "title": "Phá bi",
       "lessons": [
@@ -88,7 +108,7 @@
           "id": "pha-9-cao-lo-giua",
           "title": "Phá 9 bi xếp cao: bi 1 vào lỗ giữa",
           "summary": "Phá 9 bi xếp cao từ mép box, đưa bi 1 vào lỗ giữa.",
-          "intro": "Ở khuôn xếp cao, bi 9 nằm trên chấm nên cả khuôn dịch về phía người phá. Mục tiêu chính của cú phá là đưa bi 1 vào lỗ giữa. Bi cái đặt ở mép break box, chạm bi 1 hơi dày hơn nửa bi; chạm dày quá thì bi 1 lệch về đầu bàn, mỏng quá thì lệch về cuối bàn.",
+          "intro": "Ở khuôn xếp cao, bi 9 nằm trên chấm nên cả khuôn dịch về phía người phá. Mục tiêu chính của cú phá là đưa bi 1 vào lỗ giữa. Luật 9 bi xếp cao chỉ cho đặt bi cái trong break box (rộng khoảng 40 cm ở giữa, từ vạch đầu bàn về băng ngắn). Đặt sát mép box, chạm bi 1 khoảng nửa bi; chạm dày quá thì bi 1 lệch về đầu bàn, mỏng quá thì lệch về cuối bàn.",
           "tier": "free"
         },
         {

@@ -9,3 +9,8 @@
 | T-005 | [Lô bài học đứng bi, trô, cule, áp phê, điều bi](T-005_2026-11-19_lo-bai-hoc-dau-co-va-dieu-bi.md) | Done | 2026-11-19 |
 | T-006 | [Trang chính có menu đầy đủ, tách giả lập sang route riêng, dựng sẵn khung thu phí](T-006_2026-11-19_trang-chinh-va-tach-gia-lap.md) | Done | 2026-11-19 |
 | T-007 | [Sổ nợ sau T-001 đến T-006 và phần đã dọn](T-007_2026-11-19_don-no.md) | Done (phần A) | 2026-11-19 |
+| T-008 | [Chơi ở góc nhìn người thật: cầu tay, tự đẩy cơ, hình và tiếng như quán bida](T-008_2026-12-24_goc-nhin-nguoi-choi-chan-thuc.md) | Done | 2026-12-24 |
+| T-009 | [Mẫu bàn hiện đại, chân vát, viền nhôm](T-009_2026-12-24_mau-ban-hien-dai.md) | Done | 2026-12-24 |
+| T-010 | [Cúi người theo thế tay, giữ Space để lấy lực, rà lại vật lý](T-010_2026-12-24_cui-nguoi-vat-ly-giu-space.md) | Done | 2026-12-24 |
+| T-011 | [Massé, đặt bi cái bằng ấn giữ, vạch xếp bi và break box](T-011_2026-12-24_masse-break-box-dat-bi-cai.md) | Done | 2026-12-24 |
+| T-012 | [Cơ, đầu tẩy, mặt bàn đúng số đo và chế độ chơi một người](T-012_2026-12-25_dung-cu-ban-va-che-do-mot-nguoi.md) | Done | 2026-12-25 |

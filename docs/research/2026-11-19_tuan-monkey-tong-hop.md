@@ -142,7 +142,7 @@ Quét mịn độ dày chạm bi 1 cho thấy engine tái hiện đủ các hi�
 
 | Hiện tượng | Video | Engine cho ra ở độ dày |
 |---|---|---|
-| 9 bi xếp cao từ mép box: bi 1 vào lỗ giữa | Hơi mỏng hơn nửa bi; hoặc 5/8 bi (Hoàng Sao) | 0,55–0,675 |
+| 9 bi xếp cao từ mép box: bi 1 vào lỗ giữa | Hơi mỏng hơn nửa bi; hoặc 5/8 bi (Hoàng Sao) | 0,55–0,675; từ T-011, với break box đúng cỡ: 0,425–0,575 |
 | 9 bi xếp thấp từ cánh: bi cánh vào lỗ góc | Khoảng 2/3 bi | 0,875–0,95 |
 | 9 bi xếp thấp từ cánh: bi 1 đi một băng về lỗ góc đầu bàn | Khoảng 2/3 bi | 0,575–0,60 (bi 1 vào luôn lỗ) |
 | 9 bi xếp thấp từ cánh: bi 1 vào lỗ giữa | Bắn quá dày | 0,85–0,925 |

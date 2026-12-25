@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { R, TABLE } from '../js/physics.js';
-import { buildRack, FOOT_SPOT } from '../js/racks.js';
+import { BREAK_BOX_Y, buildRack, breakZone, FOOT_SPOT, HEAD_SPOT, HEAD_STRING_X, inZone, nearestFree, rackKindOf, rackOutline, RACK_KINDS } from '../js/racks.js';
 
 const byId = (rack, id) => rack.find((b) => b.id === id);
 
@@ -51,4 +51,68 @@ test('10-ball: 1 apex, 10 centre, 2 and 3 in the back corners', () => {
   const back = r.filter((b) => Math.abs(b.x - byId(r, 2).x) < 1e-9).map((b) => b.id).sort();
   assert.deepEqual([byId(r, 2).y, byId(r, 3).y].map(Math.abs).every((y) => y > 3 * R - 1e-9), true);
   assert.equal(back.length, 4);
+});
+
+test('break box: its front corners lie on the lines from the head rail diamonds to the foot spot', () => {
+  const diamond = { x: -TABLE.hx - 0.125, y: TABLE.hy / 2 };
+  const k = (HEAD_STRING_X - diamond.x) / (FOOT_SPOT.x - diamond.x);
+  assert.ok(Math.abs(BREAK_BOX_Y - diamond.y * (1 - k)) < 1e-12);
+  assert.ok(Math.abs(2 * BREAK_BOX_Y - 0.397) < 0.001, 'about 40 cm wide');
+});
+
+test('AC12 only the high 9-ball rack is broken from the box', () => {
+  for (const kind of Object.keys(RACK_KINDS)) assert.equal(breakZone(kind), kind === '9high' ? 'box' : 'kitchen');
+  assert.ok(inZone('box', HEAD_SPOT.x, 0));
+  assert.ok(inZone('box', HEAD_STRING_X, BREAK_BOX_Y) && inZone('box', -TABLE.hx + R, -BREAK_BOX_Y));
+  assert.ok(!inZone('box', HEAD_STRING_X, BREAK_BOX_Y + 0.001) && !inZone('box', HEAD_STRING_X + 0.001, 0));
+  assert.ok(inZone('kitchen', HEAD_STRING_X, 0.5) && !inZone('kitchen', 0, 0) && inZone('table', 1, 0.5));
+});
+
+test('AC9 a ball dragged too far slides along the edge of its zone and never onto another ball', () => {
+  assert.deepEqual(nearestFree('box', 0.4, 0.5, []), { x: HEAD_STRING_X, y: BREAK_BOX_Y });
+  assert.deepEqual(nearestFree('kitchen', -0.9, 2, []), { x: -0.9, y: TABLE.hy - R });
+  let seed = 7;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  for (let n = 0; n < 400; n++) {
+    const zone = ['box', 'kitchen', 'table'][n % 3];
+    const balls = [];
+    while (balls.length < 9) {
+      const b = { x: (rnd() * 2 - 1) * (TABLE.hx - R) * (n % 2 ? 1 : 0.4) - (n % 2 ? 0 : 0.7), y: (rnd() * 2 - 1) * (TABLE.hy - R) };
+      if (Math.abs(b.x) <= TABLE.hx - R && balls.every((o) => Math.hypot(o.x - b.x, o.y - b.y) >= 2 * R)) balls.push(b);
+    }
+    const at = balls[n % 9];
+    const p = nearestFree(zone, n % 4 ? at.x + 0.01 : rnd() * 3 - 1.5, n % 4 ? at.y : rnd() * 2 - 1, balls);
+    if (!p) continue;
+    assert.ok(inZone(zone, p.x, p.y), `${zone} ${p.x} ${p.y}`);
+    assert.ok(balls.every((b) => Math.hypot(b.x - p.x, b.y - p.y) >= 2 * R - 1e-8));
+  }
+});
+
+test('AC11 the line round a rack encloses its balls closely, and only they fit', () => {
+  const corners = { '15': 3, '9low': 4, '9high': 4, '10': 3 };
+  for (const kind of Object.keys(RACK_KINDS)) {
+    const line = rackOutline(kind);
+    assert.equal(line.length, corners[kind] * 9, kind);
+    const gaps = buildRack(kind, 4).map((b) => {
+      let gap = Infinity;
+      line.forEach((p, i) => {
+        const q = line[(i + 1) % line.length];
+        const d = Math.hypot(q.x - p.x, q.y - p.y);
+        const inside = ((q.x - p.x) * (b.y - p.y) - (q.y - p.y) * (b.x - p.x)) / d; // the line runs counterclockwise
+        assert.ok(inside >= R + 0.0095, `${kind}: ball ${b.id} touches the line`);
+        gap = Math.min(gap, inside - R);
+      });
+      return gap;
+    });
+    assert.ok(gaps.filter((g) => g < 0.0105).length >= 6, 'the outer balls lie right along it');
+  }
+});
+
+test('a table knows which rack it was set up with', () => {
+  for (const kind of Object.keys(RACK_KINDS)) {
+    const rack = buildRack(kind, 9);
+    assert.equal(rackKindOf([{ id: 0, x: 0, y: 0 }, ...rack]), kind);
+    assert.equal(rackKindOf(rack.slice(1)), null);
+  }
+  assert.equal(rackKindOf([{ id: 1, x: 0, y: 0 }]), null);
 });

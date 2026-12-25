@@ -7,9 +7,9 @@
     { "id": 0, "x": 0.416, "y": -0.05 },
     { "id": 1, "x": 0.85, "y": 0.3 }
   ],
-  "shot": { "angle": 39.02, "power": 40, "a": 0, "b": 0 },
-  "demo": { "angle": 39.02, "power": 40, "a": 0, "b": -0.3 },
-  "goal": { "noScratch": true, "pot": [{ "ball": 1, "pocket": 3 }], "cueZone": { "x": 0.549, "y": 0.117, "r": 0.18 } },
+  "shot": { "angle": 39.02, "power": 44, "a": 0, "b": 0 },
+  "demo": { "angle": 39.02, "power": 44, "a": 0, "b": -0.31 },
+  "goal": { "noScratch": true, "pot": [{ "ball": 1, "pocket": 3 }], "cueZone": { "x": 0.66, "y": 0.18, "r": 0.2 } },
   "lines": "aim",
   "view": "persp"
 }

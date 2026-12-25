@@ -8,7 +8,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 body { font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
 
 #stage { position: fixed; inset: 0; touch-action: none; }
-#stage canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+#stage canvas { display: block; width: 100%; height: 100%; touch-action: none; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
 
 .card {
   background: var(--card);
@@ -38,8 +38,8 @@ body { font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 .tag[hidden] { display: none; }
 
 #hint {
-  position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%) translateX(calc(var(--panel-w) / -2 - 8px));
-  color: var(--muted); font-size: 12px; background: rgba(0,0,0,.35); padding: 4px 12px; border-radius: 999px;
+  position: fixed; left: 50%; bottom: calc(12px + var(--bar-h, 0px)); transform: translateX(-50%) translateX(var(--shift));
+  color: #e4e7ec; font-size: 12.5px; background: rgba(0,0,0,.62); padding: 4px 12px; border-radius: 999px;
   pointer-events: none; white-space: nowrap;
 }
 
@@ -48,7 +48,7 @@ body { font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   position: fixed; right: 16px; top: 16px; bottom: 16px; width: var(--panel-w);
   padding: 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px;
 }
-#panelToggle { display: none; }
+#panel.collapsed { display: none; }
 .group { display: flex; flex-direction: column; gap: 8px; }
 h3 { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 label { display: flex; justify-content: space-between; color: var(--muted); font-size: 13px; }
@@ -86,7 +86,6 @@ button:disabled { opacity: .45; cursor: not-allowed; }
   #hud { width: calc(100% - 32px); left: 16px; top: 12px; padding: 8px 12px; }
   #metrics { grid-template-columns: 1fr auto 1fr auto; }
   #hud h2, #tips { display: none; }
-  #hint { display: none; }
   #panel {
     left: 0; right: 0; bottom: 0; top: auto; width: 100%; max-height: 42vh; border-radius: 16px 16px 0 0;
     padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
@@ -109,6 +108,10 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .seg button { border: 0; border-radius: 0; min-height: 34px; padding: 6px 10px; background: transparent; }
 .seg button + button { border-left: 1px solid var(--line); }
 .seg button.on { background: var(--accent); color: var(--accent-ink); }
+.call-balls { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+.call-balls[hidden] { display: none; }
+.call-balls button { display: grid; place-items: center; min-width: 34px; min-height: 34px; padding: 0; }
+.call-balls button[aria-pressed='true'] { background: var(--accent); box-shadow: inset 0 0 0 2px var(--accent-ink); }
 .pockets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .pockets button { padding: 6px 4px; min-height: 34px; font-size: 12.5px; }
 .pockets button.on { background: var(--accent); color: var(--accent-ink); font-weight: 700; }
@@ -116,18 +119,24 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .actions.two { grid-template-columns: 1fr 1fr; }
 #addChips button { min-width: 36px; padding: 4px 6px; }
 
-#score { position: fixed; left: 50%; top: 12px; transform: translateX(-50%) translateX(calc(var(--panel-w) / -2 - 8px)); padding: 10px 14px; min-width: 360px; max-width: 560px; z-index: 6; }
-#score .players { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-#score .pl { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 9px; border: 1px solid transparent; opacity: .65; }
+/* In the corner: the far end of the table is at the top of the picture and must stay in sight */
+#score { position: fixed; left: 12px; top: 12px; width: 232px; padding: 6px; font-size: 13px; z-index: 6; }
+#score .players { display: grid; gap: 2px; }
+#score .pl { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; padding: 3px 7px; border-radius: 8px; border: 1px solid transparent; opacity: .8; }
 #score .pl.turn { opacity: 1; border-color: var(--accent); background: rgba(242,193,78,.1); }
 #score .grp { font-size: 12px; color: var(--muted); }
 #score .foul { font-size: 12px; color: var(--bad); }
-#score .pots { display: flex; gap: 3px; flex-wrap: wrap; width: 100%; min-height: 20px; }
-#score .dot { width: 20px; height: 20px; border-radius: 50%; font-size: 11px; font-weight: 700; line-height: 20px; text-align: center; color: #111; }
-#scoreMsg { margin: 8px 0 0; font-size: 13px; color: var(--text); }
-body.match #hud { top: 150px; }
+#score .pots { display: flex; gap: 2px; flex-wrap: wrap; }
+#score .pots:empty, #score .foul:empty { display: none; }
+.dot { width: 20px; height: 20px; border-radius: 50%; font-size: 11px; font-weight: 700; line-height: 20px; text-align: center; color: #111; }
+#score .foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; }
+#score .dot { width: 16px; height: 16px; font-size: 9.5px; line-height: 16px; }
+#moveCue { margin-top: 6px; font-size: 12px; }
+#callLine { margin: 2px 7px 0; font-size: 12px; color: var(--accent); }
+#scoreMsg { margin: 4px 7px 2px; font-size: 12px; line-height: 1.35; color: var(--text); }
+body.match #hud { top: calc(24px + var(--score-h, 110px)); }
 
-#toast { position: fixed; left: 50%; bottom: 56px; transform: translateX(-50%) translateX(calc(var(--panel-w) / -2 - 8px)); background: rgba(0,0,0,.78); color: #fff; padding: 8px 16px; border-radius: 999px; font-weight: 600; opacity: 0; transition: opacity .25s; pointer-events: none; z-index: 8; max-width: 80vw; text-align: center; }
+#toast { position: fixed; left: 50%; bottom: calc(56px + var(--bar-h, 0px)); transform: translateX(-50%) translateX(var(--shift)); background: rgba(0,0,0,.78); color: #fff; padding: 8px 16px; border-radius: 999px; font-weight: 600; opacity: 0; transition: opacity .25s; pointer-events: none; z-index: 8; max-width: 80vw; text-align: center; }
 #toast.show { opacity: 1; }
 
 dialog { background: #12161d; color: var(--text); border: 1px solid var(--line); border-radius: 16px; padding: 22px; width: min(420px, calc(100vw - 32px)); }
@@ -139,15 +148,22 @@ dialog label { display: flex; justify-content: flex-start; gap: 8px; color: var(
 dialog input[type="text"], .names input { width: 100%; padding: 9px 10px; border-radius: 8px; border: 1px solid var(--line); background: rgba(255,255,255,.06); color: var(--text); font: inherit; margin-bottom: 8px; }
 dialog button.primary { width: 100%; }
 
-#winner { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); z-index: 9; padding: 26px 34px; text-align: center; }
+#winner { width: max-content; max-width: calc(100vw - 32px); position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); z-index: 9; padding: 26px 34px; text-align: center; }
 #winner h2 { margin: 0 0 14px; color: var(--accent); }
+#winnerNote { margin: 0 0 16px; }
+#winnerNote:empty { display: none; }
+#cueKind { display: flex; }
+#cueKind button { flex: 1; }
+#chalk { width: 100%; margin-top: 8px; }
+#chalkMini.low { border-color: var(--bad); color: var(--bad); }
+.warn { color: var(--bad); }
 
 @media (max-width: 760px) {
-  #score { left: 8px; right: 8px; transform: none; min-width: 0; max-width: none; top: 8px; padding: 6px 8px; }
-  #score .nm { font-size: 13px; }
-  #scoreMsg { font-size: 12px; margin-top: 4px; }
+  #score { left: 8px; top: 8px; width: 208px; }
   body.match #hud { display: none; }
-  #toast { transform: translateX(-50%); bottom: 12px; }
+  #toast { transform: translateX(-50%); bottom: calc(12px + var(--bar-h, 0px)); }
+  body.player #toast { bottom: calc(82px + var(--bar-h, 0px)); }
+  body.player:has(#shotCard:not([hidden])) #toast { bottom: calc(152px + var(--bar-h, 0px)); } /* clear of a three-line card */
 }
 
 /* v3: cheek (thickness) aiming */
@@ -204,5 +220,156 @@ body.lesson #hint { display: none; }
   /* On a phone the analysis card keeps only its two headline numbers; the full table took a third of the screen. */
   #metrics { grid-template-columns: auto 1fr auto 1fr; align-items: baseline; }
   #metrics dt:not(.hl), #metrics dd:not(.hl) { display: none; }
-  #metrics dd.hl { text-align: left; font-size: 16px; }
+  #metrics dd.hl { text-align: left; font-size: 15px; white-space: nowrap; }
 }
+
+/* v7: playing through the player's own eyes */
+body { --shift: 0px; }
+body.panel-open { --shift: calc(var(--panel-w) / -2 - 8px); } /* centred things keep to the part the panel leaves free */
+#panelToggle { position: fixed; right: 16px; top: 16px; z-index: 5; background: var(--card); }
+body.panel-open #panelToggle { right: calc(var(--panel-w) + 24px); }
+.iconRow { display: inline-flex; gap: 6px; }
+.iconRow button { min-width: 44px; min-height: 44px; padding: 0; font-size: 17px; line-height: 1; }
+
+#playBar {
+  position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%) translateX(var(--shift)); z-index: 5;
+  display: flex; align-items: center; gap: 10px; padding: 8px 12px; width: max-content; max-width: calc(100vw - 16px);
+}
+#playBar button { min-height: 44px; white-space: nowrap; }
+#playBar .seg { flex-wrap: nowrap; flex-shrink: 0; }
+.tipWrap { position: relative; flex: none; line-height: 0; }
+#slipMini { position: absolute; left: 50%; bottom: calc(100% + 2px); transform: translateX(-50%); padding: 3px 6px; border-radius: 6px; background: #7d1a12; color: #fff; font-size: 11px; font-weight: 700; line-height: 1.2; white-space: nowrap; pointer-events: none; }
+#slipMini[hidden] { display: none; }
+#tipMini { width: 64px; height: 64px; flex: none; border-radius: 50%; cursor: crosshair; touch-action: none; }
+.miniPower { width: 150px; min-width: 80px; }
+.miniPower input { display: block; }
+#stance { min-width: 96px; }
+#shotCard {
+  position: fixed; left: 50%; bottom: calc(18px + var(--bar-h, 0px)); transform: translateX(-50%) translateX(var(--shift)); z-index: 5;
+  display: flex; align-items: center; gap: 12px; padding: 6px 6px 6px 14px; width: max-content; max-width: calc(100vw - 16px);
+}
+#shotCard p { margin: 0; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+#shotCard button { min-height: 44px; white-space: nowrap; flex: none; }
+body:has(#shotCard:not([hidden])) #hint { display: none; }
+body:has(#shotCard:not([hidden])) #toast { bottom: calc(82px + var(--bar-h, 0px)); }
+
+#settings { max-height: calc(100dvh - 32px); overflow-y: auto; }
+#settings .radioRow { display: flex; gap: 18px; }
+#settings label { min-height: 44px; }
+#settings fieldset { gap: 0; }
+#settings button.primary { min-height: 44px; }
+#settings .stack { justify-content: space-between; }
+#settings .stack + .stack { margin-top: 8px; }
+#settings select { font: inherit; color: var(--text); background: #1c222c; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; min-height: 44px; }
+#settings input[type="range"] { height: 44px; }
+
+/* v8: crouch, hold for power, walking round the table */
+#crouchBox {
+  position: fixed; left: 16px; bottom: calc(24px + var(--bar-h, 0px)); z-index: 5; width: 52px; padding: 8px 4px;
+  display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px;
+}
+#crouchBox input { writing-mode: vertical-lr; direction: rtl; width: 44px; height: clamp(60px, calc(100dvh - var(--bar-h, 0px) - 200px), 150px); touch-action: none; }
+#raiseCard {
+  position: fixed; left: 16px; bottom: calc(24px + var(--bar-h, 0px)); z-index: 5; width: 64px; padding: 4px;
+  display: flex; flex-direction: column-reverse; align-items: center; gap: 4px;
+}
+#crouchBox:not([hidden]) ~ #raiseCard { left: 76px; }
+#raiseCard button { width: 100%; min-width: 0; min-height: 44px; padding: 4px 0; white-space: nowrap; font-size: 12px; line-height: 1.25; }
+#raiseCard output { display: block; color: var(--accent); font-variant-numeric: tabular-nums; }
+#raiseCard input { writing-mode: vertical-lr; direction: rtl; width: 44px; height: clamp(60px, calc(100dvh - var(--bar-h, 0px) - 200px), 150px); touch-action: none; }
+#walkPad { position: fixed; left: 16px; bottom: calc(24px + var(--bar-h, 0px)); z-index: 5; display: flex; gap: 6px; }
+#walkPad button { min-width: 48px; min-height: 48px; padding: 0; background: var(--card); }
+#walkPad button, #shoot, #shootMini, #lessonShoot { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#charge {
+  position: fixed; left: 50%; bottom: calc(56px + var(--bar-h, 0px)); transform: translateX(-50%) translateX(var(--shift)); z-index: 6;
+  width: min(340px, calc(100vw - 160px)); padding: 8px 14px 12px; pointer-events: none;
+}
+#charge span { display: flex; justify-content: space-between; font-weight: 600; }
+#charge output { font-variant-numeric: tabular-nums; }
+#charge .track { height: 10px; margin-top: 6px; border-radius: 5px; background: rgba(255, 255, 255, .12); overflow: hidden; }
+#chargeFill { height: 100%; background: linear-gradient(90deg, var(--ok), var(--accent) 60%, var(--bad)); clip-path: inset(0 100% 0 0); }
+
+/* Fingers need 44px wherever they are the pointer, whatever the screen's width */
+body:has(#charge:not([hidden])) #hint { display: none; }
+
+@media (max-width: 760px), (pointer: coarse) {
+  button, .chips button, .seg button, .pockets button, .call-balls button, #addChips button, .actions button { min-height: 44px; min-width: 44px; }
+  input[type="range"] { height: 44px; }
+  .check, dialog label { min-height: 44px; }
+}
+
+@media (max-width: 760px) {
+  body, body.panel-open { --shift: 0px; }
+  body:not(.player) #hint, body.panel-open #hint { display: none; }
+  #hint { white-space: normal; text-align: center; width: max-content; max-width: calc(100vw - 32px); border-radius: 12px; }
+  #panelToggle, body.panel-open #panelToggle { right: 16px; top: auto; bottom: calc(16px + var(--bar-h, 0px)); background: var(--accent); min-height: 44px; }
+  body.panel-open #panelToggle { bottom: calc(42vh + 8px); }
+  body.panel-open #playBar, body.panel-open #shotCard, body.panel-open #crouchBox, body.panel-open #raiseCard, body.panel-open #walkPad { display: none; }
+  body.panel-open #toast, body.player.panel-open:has(#shotCard:not([hidden])) #toast { bottom: calc(42vh + 64px); }
+  /* Above the bar: the hint on the left, the panel button on the right */
+  body.player #hint { left: 8px; right: 128px; bottom: calc(20px + var(--bar-h, 0px)); transform: none; width: auto; }
+  #playBar { left: 8px; right: 8px; bottom: 8px; transform: none; width: auto; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); }
+  /* Two rows: tip, stance, break, settings - then bridge, power, shoot. Mute is in the settings. */
+  .tipWrap { order: 1; }
+  #tipMini { width: 56px; height: 56px; }
+  #stance { order: 2; flex: 1 1 100px; min-width: 0; padding: 8px 6px; }
+  #roam { order: 2; padding: 8px; }
+  /* On a break there is one button more: a shorter word keeps the bar at two rows */
+  #playBar:has(#breakMini:not([hidden])) #roam { font-size: 0; width: 44px; }
+  #playBar:has(#breakMini:not([hidden])) #roam::before { content: 'Đi'; font-size: 14px; }
+  #playBar:has(#breakMini:not([hidden])) #stance { flex-basis: 64px; font-size: 13px; padding: 4px; }
+  /* Crouch on the right, clear of the arm and above the panel button; the walking arrows take the hint's place */
+  #crouchBox { left: auto; right: 16px; bottom: calc(86px + var(--bar-h, 0px)); }
+  #raiseCard { left: auto; right: 16px; bottom: calc(86px + var(--bar-h, 0px)); } /* clear of a three-line hint */
+  #crouchBox:not([hidden]) ~ #raiseCard { left: auto; right: 76px; }
+  #walkPad { left: 8px; bottom: calc(16px + var(--bar-h, 0px)); }
+  body:has(#walkPad:not([hidden])) #hint { display: none; }
+  #charge { bottom: calc(76px + var(--bar-h, 0px)); }
+  #breakMini, #chalkMini { order: 3; padding: 8px; }
+  #playBar:has(#breakMini:not([hidden])) #chalkMini { padding: 4px; font-size: 12px; }
+  #playBar .iconRow { order: 4; }
+  #playBar .muteBtn { display: none; }
+  #bridge { order: 5; }
+  #bridge button { padding: 6px 8px; font-size: 13px; }
+  .miniPower { order: 6; flex: 1 1 80px; width: auto; }
+  #shootMini { order: 7; }
+  #shotCard { left: 8px; right: 8px; transform: none; width: auto; bottom: calc(70px + var(--bar-h, 0px)); justify-content: space-between; }
+}
+@media (max-width: 760px) and (min-height: 501px) {
+  /* A raised cue and the hand on it are on the right of the picture for a right-hander */
+  body:not(.lefty) #crouchBox ~ #raiseCard { left: 16px; right: auto; }
+  body.raised:not(.lefty) #crouchBox { left: 86px; right: auto; }
+  body.player:has(#shotCard:not([hidden])) #crouchBox, body.player:has(#shotCard:not([hidden])) #raiseCard { bottom: calc(166px + var(--bar-h, 0px)); } /* above a three-line card */
+}
+@media (max-width: 920px) {
+  #playBar { gap: 8px; }
+  #playBar .muteBtn { display: none; } /* it is in the settings too */
+}
+/* A phone on its side: little height, so the cards share the width. The label on the ball still tells the cut. */
+@media (max-height: 500px) {
+  #score .pl { padding: 1px 7px; }
+  #scoreMsg, #moveCue { margin-top: 2px; }
+  body.player #hud, body:has(#walkPad:not([hidden])) #hint { display: none; }
+  #crouchBox { left: auto; right: 16px; bottom: calc(16px + var(--bar-h, 0px)); padding: 4px; }
+  #raiseCard { left: auto; right: 16px; bottom: calc(16px + var(--bar-h, 0px)); }
+  #crouchBox:not([hidden]) ~ #raiseCard { left: auto; right: 76px; }
+  #walkPad { left: auto; right: 16px; bottom: calc(16px + var(--bar-h, 0px)); }
+  body.panel-open #crouchBox, body.panel-open #walkPad, body.panel-open #raiseCard { right: calc(var(--panel-w) + 24px); }
+  body.panel-open #crouchBox:not([hidden]) ~ #raiseCard { right: calc(var(--panel-w) + 84px); }
+  /* Hand and cue ball are at the bottom of the picture: the hint goes to the top, between the score and the panel button */
+  body.player #hint { top: 12px; bottom: auto; left: 232px; right: 128px; transform: none; width: fit-content; max-width: none; margin: 0 auto; white-space: normal; text-align: center; border-radius: 12px; }
+  body.player.panel-open #hint { display: none; }
+  #charge { top: 12px; bottom: auto; } /* above the balls: there is no room below them */
+  #lesson { width: 280px; right: auto; max-height: calc(100dvh - var(--bar-h, 0px) - 24px); overflow-y: auto; }
+}
+@media (max-height: 500px) and (max-width: 760px) {
+  #shotCard { right: 282px; bottom: calc(8px + var(--bar-h, 0px)); } /* left of the cards and the panel button */
+  #crouchBox, #walkPad, #raiseCard { right: 150px; }
+  #crouchBox:not([hidden]) ~ #raiseCard { right: 210px; }
+  #playBar { flex-wrap: nowrap; }
+  #playBar #stance { flex: 0 1 84px; font-size: 13px; white-space: normal; line-height: 1.15; }
+  #shootMini { flex-shrink: 0; padding: 8px 10px; }
+  #playBar .miniPower { min-width: 64px; }
+}
+/* A replay is only watched: nothing but its own card stays */
+body.replay #winner, body.replay #playBar, body.replay #crouchBox, body.replay #raiseCard, body.replay #walkPad, body.replay #hud, body.replay #hint, body.replay #panelToggle, body.replay #cutLabel { display: none; }

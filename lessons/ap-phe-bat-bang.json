@@ -6,9 +6,9 @@
   "balls": [
     { "id": 0, "x": 0.4, "y": -0.1 }
   ],
-  "shot": { "angle": 90, "power": 14, "a": 0, "b": 0 },
-  "demo": { "angle": 90, "power": 14, "a": 0.32, "b": 0 },
-  "goal": { "noScratch": true, "cueRails": 1, "cueZone": { "x": 0.698, "y": -0.19, "r": 0.2 } },
+  "shot": { "angle": 90, "power": 12, "a": 0, "b": 0 },
+  "demo": { "angle": 90, "power": 12, "a": 0.38, "b": 0 },
+  "goal": { "noScratch": true, "cueRails": 1, "cueZone": { "x": 0.6, "y": 0.05, "r": 0.24 } },
   "lines": "aim",
   "view": "top"
 }

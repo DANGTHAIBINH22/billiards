@@ -3,7 +3,54 @@
 import { R, TABLE } from './physics.js';
 
 export const FOOT_SPOT = { x: TABLE.hx / 2, y: 0 };
-export const HEAD_STRING_X = -TABLE.hx / 2; // break box = everything behind this line
+export const HEAD_STRING_X = -TABLE.hx / 2; // the kitchen is everything behind this line
+
+const DIAMOND = 0.125; // m from the cushion nose to the diamonds (table.js)
+/**
+ * Half width of the break box. Lines from the first and third diamond of the head rail to the foot spot cut the head
+ * string at its two front corners; from there the sides run straight back to the head cushion. That is how it is marked
+ * for 9-ball events (World Nineball Tour); the WPA rules name no size.
+ */
+export const BREAK_BOX_Y = ((TABLE.hy / 2) * (FOOT_SPOT.x - HEAD_STRING_X)) / (FOOT_SPOT.x + TABLE.hx + DIAMOND);
+
+/** Where the cue ball may be put down: the limits for its centre. 'box' = break box, 'kitchen', or the whole table. */
+export function zoneLimits(zone) {
+  const behind = zone === 'box' || zone === 'kitchen';
+  return { xmin: -TABLE.hx + R, xmax: behind ? HEAD_STRING_X : TABLE.hx - R, ymax: zone === 'box' ? BREAK_BOX_Y : TABLE.hy - R };
+}
+
+export function inZone(zone, x, y) {
+  const { xmin, xmax, ymax } = zoneLimits(zone);
+  return x >= xmin - 1e-6 && x <= xmax + 1e-6 && Math.abs(y) <= ymax + 1e-6;
+}
+
+/** The high 9-ball rack is broken from the box, every other rack from anywhere behind the head string. */
+export const breakZone = (rack) => (rack === '9high' ? 'box' : 'kitchen');
+
+/**
+ * The free spot in the zone closest to (x, y): a ball dragged past the edge slides along it, one dragged over another
+ * ball goes round. `balls`: the others on the table. Null when there is no room near there.
+ */
+export function nearestFree(zone, x, y, balls) {
+  const { xmin, xmax, ymax } = zoneLimits(zone);
+  const clear = (p) => balls.every((b) => Math.hypot(b.x - p.x, b.y - p.y) >= 2 * R - 1e-9);
+  const inside = (px, py) => ({ x: Math.max(xmin, Math.min(xmax, px)), y: Math.max(-ymax, Math.min(ymax, py)) });
+  const want = inside(x, y);
+  if (clear(want)) return want;
+  // Otherwise it touches one ball, or one ball and the edge or another ball: look round each in fine steps.
+  let best = null;
+  for (const b of balls) {
+    if (Math.hypot(b.x - want.x, b.y - want.y) > 8 * R) continue;
+    for (let i = 0; i < 180; i++) {
+      const t = (i * Math.PI) / 90;
+      const p = { x: b.x + 2 * R * Math.cos(t), y: b.y + 2 * R * Math.sin(t) };
+      const d = Math.hypot(p.x - want.x, p.y - want.y);
+      if (best && d >= best.d) continue;
+      if (inside(p.x, p.y).x === p.x && inside(p.x, p.y).y === p.y && clear(p)) best = { ...p, d };
+    }
+  }
+  return best && { x: best.x, y: best.y };
+}
 
 const GAP = 2 * R; // frozen rack: every ball touches its neighbours
 const ROW = (GAP * Math.sqrt(3)) / 2;
@@ -108,4 +155,37 @@ export function spotPosition(occupied) {
     if (free(x, 0)) return { x, y: 0 };
   }
   return { x: FOOT_SPOT.x, y: 0 };
+}
+
+/** Which rack these balls stand in, or null. */
+export function rackKindOf(balls) {
+  const on = balls.filter((b) => b.active !== false && b.id !== 0);
+  return Object.keys(RACK_KINDS).find((kind) => {
+    const slots = buildRack(kind, 1);
+    const one = (list) => list.find((b) => b.id === 1);
+    return slots.length === on.length && Math.abs((one(on)?.x ?? 9) - one(slots).x) < 0.002
+      && slots.every((s) => on.some((b) => Math.hypot(b.x - s.x, b.y - s.y) < 0.002));
+  }) ?? null;
+}
+
+const FRAME = 0.01; // m from the balls to the line: about the thickness of a rack (no document gives a number)
+/** The line round a rack: the balls' outline, moved out by the rack's thickness. Closed; { x, y } on the table. */
+export function rackOutline(kind) {
+  const slots = buildRack(kind, 1);
+  const left = (o, p, q) => (p.x - o.x) * (q.y - o.y) - (p.y - o.y) * (q.x - o.x);
+  const sorted = [...slots].sort((p, q) => p.x - q.x || p.y - q.y);
+  const half = (list) => list.reduce((hull, p) => {
+    while (hull.length > 1 && left(hull.at(-2), hull.at(-1), p) <= 1e-9) hull.pop();
+    return [...hull, p];
+  }, []);
+  const hull = [...half(sorted).slice(0, -1), ...half([...sorted].reverse()).slice(0, -1)]; // corners, counterclockwise
+  const facing = (p, q) => Math.atan2(q.y - p.y, q.x - p.x) - Math.PI / 2; // outwards from the side p to q
+  return hull.flatMap((c, i) => {
+    const from = facing(hull.at(i - 1), c);
+    const turn = (facing(c, hull[(i + 1) % hull.length]) - from + 4 * Math.PI) % (2 * Math.PI);
+    return Array.from({ length: 9 }, (_, k) => {
+      const t = from + (turn * k) / 8;
+      return { x: c.x + (R + FRAME) * Math.cos(t), y: c.y + (R + FRAME) * Math.sin(t) };
+    });
+  });
 }

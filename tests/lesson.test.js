@@ -2,17 +2,22 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { createBall, strike, simulate } from '../js/physics.js';
-import { validateScenario, shotSpeed, LESSON_ID } from '../js/scenario.js';
+import { validateScenario, LESSON_ID } from '../js/scenario.js';
+import { DEFAULT_GEAR, ballSpeed, cueSpec } from '../js/gear.js';
+import { struckTwice } from '../js/rules.js';
 import { evaluateGoal } from '../js/lesson.js';
+import { slopes } from './hand-headers.js';
 
 const DIR = new URL('../lessons/', import.meta.url);
 const RAD = Math.PI / 180;
 
-// Same strike the app performs for a scenario shot.
-function play(sc, shot) {
-  const balls = sc.balls.map((b) => createBall(b.id, b.x, b.y));
-  strike(balls.find((b) => b.id === 0), shot.angle * RAD, shotSpeed(shot.power, shot.elev > 0, shot.breakPower === true), shot.a, shot.b, shot.elev * RAD);
+const ballsOf = (sc) => sc.balls.map((b) => createBall(b.id, b.x, b.y));
+// Same strike the app performs for a scenario shot, with the cue `slope` radians steep.
+function play(sc, shot, slope = shot.elev * RAD) {
+  const balls = ballsOf(sc);
+  strike(balls.find((b) => b.id === 0), shot.angle * RAD, ballSpeed(shot.power, shot.elev > 0 ? 'jump' : 'play', DEFAULT_GEAR, Math.hypot(shot.a, shot.b), { breakPower: shot.breakPower === true }), shot.a, shot.b, slope, false, undefined, cueSpec(shot.elev > 0 ? 'jump' : 'play'));
   const sim = simulate(balls, { tMax: 30 });
+  assert.ok(!struckTwice(sim.events), 'no lesson shot may be a double hit');
   return evaluateGoal(sc.goal, sim.events, sim.final);
 }
 
@@ -90,18 +95,17 @@ for (const file of LESSON_FILES) {
     assert.match(sc.id, LESSON_ID);
     assert.equal(`${sc.id}.json`, file);
     assert.ok(sc.title && sc.prompt && sc.goal && sc.demo, 'lesson needs title, prompt, goal and demo');
-    const demo = play(sc, sc.demo);
-    assert.equal(demo.pass, true, `demo fails: ${demo.checks.filter((c) => !c.ok).map((c) => c.text).join('; ')}`);
-    assert.equal(play(sc, sc.shot).pass, false, 'starting shot already solves the lesson');
-    // A model shot must sit inside its window, not on the edge: other JS engines differ in the last digits.
-    for (const off of [-0.05, 0.05]) {
-      assert.equal(play(sc, { ...sc.demo, angle: sc.demo.angle + off }).pass, true, `demo is too close to the edge: fails ${off} deg away`);
-    }
-    // The same margin on the other settings a learner copies from the model shot: power and tip position.
-    for (const [key, step] of [['power', 2], ['a', 0.02], ['b', 0.02]]) {
-      for (const sign of [-1, 1]) {
+    const real = (shot) => (shot.elev > 0 ? [shot.elev * RAD] : slopes(ballsOf(sc), shot.angle * RAD, shot));
+    for (const slope of real(sc.shot)) assert.equal(play(sc, sc.shot, slope).pass, false, 'starting shot already solves the lesson');
+    for (const slope of real(sc.demo)) {
+      const at = `cue at ${(slope / RAD).toFixed(1)} deg`;
+      const demo = play(sc, sc.demo, slope);
+      assert.equal(demo.pass, true, `demo fails, ${at}: ${demo.checks.filter((c) => !c.ok).map((c) => c.text).join('; ')}`);
+      // A model shot must sit inside its window, not on the edge: other JS engines differ in the last digits, and a
+      // learner copies angle, power and tip position from it.
+      for (const [key, step] of [['angle', 0.05], ['power', 2], ['a', 0.02], ['b', 0.02]]) for (const sign of [-1, 1]) {
         const shot = { ...sc.demo, [key]: sc.demo[key] + sign * step };
-        assert.equal(play(sc, shot).pass, true, `demo is too close to the edge: fails at ${key} ${sign > 0 ? '+' : '-'}${step}`);
+        assert.equal(play(sc, shot, slope).pass, true, `demo is too close to the edge: fails at ${key} ${sign > 0 ? '+' : '-'}${step}, ${at}`);
       }
     }
   });

@@ -10,8 +10,8 @@ export const TABLE = { hx: 1.27, hy: 0.635 }; // half extents between cushion no
 
 export const PARAMS = {
   muSlide: 0.2, // ball-cloth sliding friction
-  muRoll: 0.015, // rolling resistance
-  spinDecay: 15, // rad/s^2 decay of vertical (side) spin
+  muRoll: 0.01, // rolling resistance: a lag comes back in 7 s, "competition speed" (Jewett). See CLOTH_SPEEDS
+  spinDecay: 10, // rad/s^2 decay of vertical (side) spin
   eBall: 0.95, // ball-ball restitution
   // Ball-ball friction mu = (A + B * exp(-C * slip speed)) * scale. A, B, C: Alciatore's fit (TP A-14).
   muBallA: 0.00995,
@@ -21,27 +21,50 @@ export const PARAMS = {
   kHertz: 4.86e8, // N/m^1.5, Hertz stiffness of two phenolic balls (E = 5.4 GPa, nu = 0.34)
   contactDt: 2e-6, // s, step of the contact simulation (a two-ball contact lasts about 0.3 ms)
   contactMax: 0.02, // s, safety limit on one contact window
-  eCushion: 0.8,
-  muCushionW: 0.14, // ball-cushion friction (english changes rebound angle)
+  eCushion: 0.9, // a rolling ball met square on comes back at 0.82 of its speed up to 3.5 m/s (measured, Mathavan 2009)
+  eCushionLoss: 0.02, // of that lost per m/s above it: the rubber gives more than it returns
+  muCushionW: 0.45, // ball-cushion friction: the rubber grips. At 0.3 a rolling ball slid along it and fell short of the 2-to-1 kick lines
   ballMass: 0.17, // kg
   cushionHeight: 0.635 * 2 * R, // cushion nose height above the cloth (WPA: 63.5% of ball diameter)
   cushionSteps: 150, // impulse steps for the compression phase
-  squirt: 0.035, // rad of cue-ball deflection per unit (R) of side offset
-  jumpKappa: 0.45, // share of the cue's downward push that becomes vertical launch speed
-  eLand: 0.35, // vertical restitution when a ball lands on the cloth
+  endMass: 0.0087, // kg of a standard 13 mm shaft that the ball pushes aside (2.5 deg of squirt measured at 0.45 R)
+  eLand: 0.5, // vertical restitution of a ball on the table, landing or driven down by an elevated cue (published: 0.5-0.7)
+  hopMin: 0.25, // m/s: driven onto the cloth slower than this a ball stays down (it would rise less than 1 mm)
+  // Speed a 19 oz playing cue still has after the hit, over the speed it gave the ball: (M - e m) / (M (1 + e)), e = 0.73.
+  cueKept: 0.445,
+  tipBrake: 20, // m/s^2 at which a player who has to can stop the cue after the hit. Assumed: nothing is published
+  tipReach: 0.14, // m the tip travels past the contact point at most
+  tipRadius: 0.0065, // m, the end of the cue as the cue ball meets it a second time
+  tipFriction: 0.6, // leather on phenolic
   cushionTop: 0.012, // ball centre must be below this height (above rest) to be stopped by a cushion
   pocketTop: 0.01, // balls only drop into a pocket when this close to the cloth
+  holeDepth: 0.012, // m a ball must have sunk below the cloth before the slate holds it
+  eLiner: 0.3, // restitution of the back of a pocket
 };
 
-// Centres sit on the visual holes (just outside the nose line) so a ball vanishes where it visibly drops.
-const PC = 0.02;
+/**
+ * How the table plays. Only the rolling resistance is tied to measurements (lag times of 6, 7 and 8 s); the rest moves
+ * within the published ranges, in the direction worn, damp cloth and new, dry cloth are known to move it.
+ */
+export const CLOTH_SPEEDS = {
+  slow: { muRoll: 0.0135, muSlide: 0.24, spinDecay: 14, eCushion: 0.86 },
+  medium: { muRoll: 0.01, muSlide: 0.2, spinDecay: 10, eCushion: 0.9 },
+  fast: { muRoll: 0.008, muSlide: 0.17, spinDecay: 7, eCushion: 0.915 },
+};
+export const setClothSpeed = (name) => Object.assign(PARAMS, CLOTH_SPEEDS[name] ?? CLOTH_SPEEDS.medium);
+
+// The hole in the slate at each pocket: how far its centre lies beyond both nose lines (one, at the side) and its radius.
+// They leave the WPA shelf between the mouth and the drop: corner 1 to 2.25 in (here 29 mm), side 0 to 3/8 in (3 mm).
+// A ball falls when its centre passes the edge; until then the facings can still turn it away.
+export const CORNER_HOLE = { off: 0.034, r: 0.08 };
+export const SIDE_HOLE = { off: 0.063, r: 0.06 };
 export const POCKETS = [
-  { x: -TABLE.hx - PC, y: -TABLE.hy - PC, r: 0.088 },
-  { x: TABLE.hx + PC, y: -TABLE.hy - PC, r: 0.088 },
-  { x: -TABLE.hx - PC, y: TABLE.hy + PC, r: 0.088 },
-  { x: TABLE.hx + PC, y: TABLE.hy + PC, r: 0.088 },
-  { x: 0, y: -TABLE.hy - 0.03, r: 0.072 },
-  { x: 0, y: TABLE.hy + 0.03, r: 0.072 },
+  { x: -TABLE.hx - CORNER_HOLE.off, y: -TABLE.hy - CORNER_HOLE.off, r: CORNER_HOLE.r },
+  { x: TABLE.hx + CORNER_HOLE.off, y: -TABLE.hy - CORNER_HOLE.off, r: CORNER_HOLE.r },
+  { x: -TABLE.hx - CORNER_HOLE.off, y: TABLE.hy + CORNER_HOLE.off, r: CORNER_HOLE.r },
+  { x: TABLE.hx + CORNER_HOLE.off, y: TABLE.hy + CORNER_HOLE.off, r: CORNER_HOLE.r },
+  { x: 0, y: -TABLE.hy - SIDE_HOLE.off, r: SIDE_HOLE.r },
+  { x: 0, y: TABLE.hy + SIDE_HOLE.off, r: SIDE_HOLE.r },
 ];
 
 // Jaw knuckles: the cushion nose stops here and the pocket mouth opens.
@@ -60,10 +83,32 @@ for (const sx of [-1, 1]) {
   KNUCKLES.push({ x: sx * SIDE_K, y: TABLE.hy }, { x: sx * SIDE_K, y: -TABLE.hy });
 }
 
+// WPA pocket facings, as the angle between the cushion nose and the cut into the pocket.
+export const CORNER_FACING = (142 * Math.PI) / 180;
+export const SIDE_FACING = (104 * Math.PI) / 180;
+/**
+ * The cut end of each cushion: a wall from its knuckle (x, y) along (dx, dy) into the pocket, facing (nx, ny). It stands
+ * KNUCKLE_R in front of that line, so that knuckle and facing are one smooth surface.
+ */
+export const FACINGS = KNUCKLES.map(({ x, y }) => {
+  const sx = Math.sign(x);
+  const sy = Math.sign(y);
+  let d;
+  if (Math.abs(x) === SIDE_K) d = [-sx * Math.cos(Math.PI - SIDE_FACING), sy * Math.sin(Math.PI - SIDE_FACING)];
+  else {
+    const [along, out] = [Math.cos(Math.PI - CORNER_FACING), Math.sin(Math.PI - CORNER_FACING)];
+    d = Math.abs(x) === TABLE.hx ? [sx * out, sy * along] : [sx * along, sy * out];
+  }
+  const pocket = POCKETS.reduce((p, q) => (Math.hypot(x - q.x, y - q.y) < Math.hypot(x - p.x, y - p.y) ? q : p));
+  const turn = Math.sign(d[0] * (pocket.y - y) - d[1] * (pocket.x - x));
+  return { x, y, dx: d[0], dy: d[1], nx: -d[1] * turn, ny: d[0] * turn };
+});
+const FACING_LENGTH = 0.09; // m, past the edge of the hole
+
 const STOP_SPEED = 0.002;
 
 export function createBall(id, x = 0, y = 0) {
-  return { id, x, y, z: 0, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, active: true };
+  return { id, x, y, z: 0, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, fall: 0, active: true };
 }
 
 export function cloneBalls(balls) {
@@ -71,43 +116,181 @@ export function cloneBalls(balls) {
 }
 
 export function isMoving(balls) {
-  return balls.some((b) => b.active && (b.vx !== 0 || b.vy !== 0 || b.z > 0 || b.vz !== 0));
+  return balls.some((b) => b.active && (b.vx !== 0 || b.vy !== 0 || b.z > 0 || b.vz !== 0 || b.fall > 0));
 }
 
 /**
- * Cue strike with a level cue.
- * @param angle aim direction (rad), v0 cue-ball launch speed (m/s)
- * @param a side offset in units of R (+ = right of aim), b vertical offset (+ = above centre)
- * @param elev cue elevation in rad (jump cue); 0 = level cue
+ * The ball meets the table at `down` m/s: it rebounds, and the cloth rubs with an impulse of at most mu times the normal
+ * one, or whatever stops the slip. Speed and spin therefore change together, as they do while sliding.
+ * `most`: upward speed it cannot exceed because something is in the way.
  */
-export function strike(cue, angle, v0, a, b, elev = 0) {
-  // Squirt: ball leaves slightly opposite to the side the cue hits.
-  const dirAngle = angle - PARAMS.squirt * a;
-  const dx = Math.cos(dirAngle);
-  const dy = Math.sin(dirAngle);
-  const vh = v0 * Math.cos(elev);
-  cue.vx = vh * dx;
-  cue.vy = vh * dy;
-  cue.vz = elev > 0 ? PARAMS.jumpKappa * v0 * Math.sin(elev) : 0;
-  const k = (2.5 * vh * b) / R; // top/back spin; b = 0.4 gives natural roll
-  cue.wx = -k * dy;
-  cue.wy = k * dx;
-  cue.wz = (2.5 * vh * a) / R;
+function meetCloth(b, down, most = Infinity) {
+  const up = down < PARAMS.hopMin ? 0 : Math.min(down * PARAMS.eLand, most);
+  const ux = b.vx - R * b.wy;
+  const uy = b.vy + R * b.wx;
+  const u = Math.hypot(ux, uy);
+  if (u > 1e-9) {
+    const push = Math.min(PARAMS.muSlide * (down + up), u / 3.5);
+    const dx = (-push * ux) / u;
+    const dy = (-push * uy) / u;
+    b.vx += dx;
+    b.vy += dy;
+    b.wx += (2.5 / R) * dy;
+    b.wy -= (2.5 / R) * dx;
+  }
+  b.vz = up;
+}
+
+/** Tangent of the squirt angle for a tip `a` to the side and `back` behind the centre, in units of R (Alciatore, TP A-31). */
+export const squirtOf = (a, back, endMass) => (2.5 * a * back) / (1 + PARAMS.ballMass / endMass + 2.5 * (1 - a * a));
+
+/**
+ * Cue strike along the cue's own axis.
+ * @param angle aim direction (rad), v0 speed (m/s) the cue gives the ball along its axis
+ * @param a side offset in units of R (+ = right of aim), b vertical offset (+ = above centre), both square to the cue
+ * @param elev how far the butt is raised (rad). The ball is then driven into the table and hops, and side spin tilts
+ *   forward or back, which makes the ball curve.
+ * @param light a jump cue: light and held back, so the ball gets away from it. A playing cue follows through and is on
+ *   top of the ball when that bounces: it can only rise as fast as keeps it ahead of the tip, which from about 48
+ *   degrees is not at all. Without this a masse would fly instead of curve.
+ * @param endMass kg of the cue's end that takes part in the hit: more of it, more squirt
+ * @param stick { mass, e } of the whole cue, if its follow-through is to matter: see secondHit
+ */
+export function strike(cue, angle, v0, a, b, elev = 0, light = false, endMass = PARAMS.endMass, stick = null) {
+  const ca = Math.cos(angle);
+  const sa = Math.sin(angle);
+  const ce = Math.cos(elev);
+  const se = Math.sin(elev);
+  // Squirt: the push is not quite along the cue but turned away from the side that is hit, so a ball hit on the right
+  // leaves a little to the left (y is to the left of x).
+  const back = Math.sqrt(Math.max(1 - a * a - b * b, 0));
+  const off = squirtOf(a, back, endMass);
+  const n = v0 / Math.hypot(1, off);
+  const px = n * (ce * ca - off * sa);
+  const py = n * (ce * sa + off * ca);
+  const pz = -n * se;
+  // Where the tip touches, from the centre in units of R: a to the right, b square to the cue, the rest back along it.
+  const rx = a * sa + b * se * ca - back * ce * ca;
+  const ry = -a * ca + b * se * sa - back * ce * sa;
+  const rz = b * ce + back * se;
+  // Spin = 2.5 / R^2 * (offset x velocity); b = 0.4 with a level cue gives natural roll.
+  const k = 2.5 / R;
+  cue.vx = px;
+  cue.vy = py;
+  cue.wx = k * (ry * pz - rz * py);
+  cue.wy = k * (rz * px - rx * pz);
+  cue.wz = k * (rx * py - ry * px);
+  cue.vz = 0;
+  if (se > 0) meetCloth(cue, -pz, light ? Infinity : Math.max(0, (v0 * (ce * ce - PARAMS.cueKept)) / se));
+  delete cue.stick;
+  if (stick) {
+    const out = 1 + PARAMS.tipRadius / R; // the tip is a small ball touching the big one where the cue meets it
+    const m = PARAMS.ballMass / stick.mass;
+    const speed = v0 * ((1 + m + 2.5 * (a * a + b * b)) / (1 + stick.e) - m); // what the cue has left
+    // A cue that points down has to be stopped before it goes into the cloth.
+    const room = se > 0 ? Math.max(cue.z + R + R * out * rz - PARAMS.tipRadius, 1e-4) / se : Infinity;
+    if (speed > 0) {
+      cue.stick = {
+        ...stick, speed, met: false,
+        brake: Math.max(PARAMS.tipBrake, (speed * speed) / (2 * Math.min(PARAMS.tipReach, room))),
+        x: cue.x + R * out * rx, y: cue.y + R * out * ry, z: cue.z + R * out * rz, dx: ce * ca, dy: ce * sa, dz: -se,
+      };
+    }
+  }
+}
+
+/**
+ * The cue goes on after the hit, at 0.4 to 0.8 of the speed of the ball, and takes a moment to stop. A cue ball that is
+ * held up at once by a ball or a cushion close by is caught by it: the double hit. ball.stick is that tip on its way,
+ * replaced rather than changed, so that copies of a ball can share it. It is left out of account until the cue ball has
+ * met something: what happens between tip and ball before that is the stroke itself, see strike().
+ */
+function moveStick(b, dt) {
+  const s = b.stick;
+  const t = Math.min(dt, s.speed / s.brake);
+  const way = s.speed * t - 0.5 * s.brake * t * t;
+  if (t < dt) delete b.stick; // it has stopped, and the player takes it away
+  else b.stick = { ...s, x: s.x + s.dx * way, y: s.y + s.dy * way, z: s.z + s.dz * way, speed: s.speed - s.brake * t };
+}
+
+/**
+ * Tip and ball meet again. As in strike(), the push is along the cue, or on the edge of the friction cone where the tip
+ * would slide. It is worked out from how fast the leather and the spot it touches close in on each other, which on a
+ * spinning ball is not how fast the ball's centre does: pushing with the latter would give the ball energy from nowhere.
+ */
+function secondHit(b, events, t) {
+  const s = b.stick;
+  const m = PARAMS.ballMass;
+  const gap = Math.hypot(b.x - s.x, b.y - s.y, b.z - s.z);
+  const n = [(b.x - s.x) / gap, (b.y - s.y) / gap, (b.z - s.z) / gap];
+  const d = [s.dx, s.dy, s.dz];
+  const dot3 = (p, q) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+  const cross = (p, q) => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
+  let { speed } = s;
+  /** How fast tip and ball close in along u, at the spot where they touch. */
+  const closingAlong = (u) => {
+    const spin = cross([b.wx, b.wy, b.wz], n);
+    return speed * dot3(d, u) - (b.vx * u[0] + b.vy * u[1] + b.vz * u[2]) + R * dot3(spin, u);
+  };
+  const pushAlong = (u) => {
+    const lever = cross(n, u);
+    const along = dot3(d, u);
+    const push = ((1 + s.e) * closingAlong(u)) / ((1 + 2.5 * dot3(lever, lever)) / m + (along * along) / s.mass);
+    b.vx += (push * u[0]) / m;
+    b.vy += (push * u[1]) / m;
+    b.vz += (push * u[2]) / m;
+    const k = (2.5 * push) / (m * R);
+    b.wx -= k * lever[0];
+    b.wy -= k * lever[1];
+    b.wz -= k * lever[2];
+    speed -= (push * along) / s.mass;
+  };
+  const closing = closingAlong(n);
+  const dot = dot3(d, n);
+  const hold = 1 / Math.hypot(1, PARAMS.tipFriction);
+  let u = d;
+  if (dot < hold) {
+    const across = Math.sqrt(Math.max(1 - dot * dot, 1e-12));
+    u = d.map((v, i) => n[i] * hold + ((v - dot * n[i]) / across) * PARAMS.tipFriction * hold);
+  }
+  if (closingAlong(u) > 0) pushAlong(u);
+  if (closingAlong(n) > 0) pushAlong(n); // the spin has carried the spot along, but the ball itself is still in the way
+  if (b.z <= 0 && b.vz < 0) meetCloth(b, -b.vz);
+  if (speed > 0) b.stick = { ...s, speed };
+  else delete b.stick;
+  if (events) events.push({ type: 'tip', t, id: b.id, x: b.x, y: b.y, speed: closing });
+}
+
+/**
+ * Where a ball struck like this goes once it has stopped sliding: friction pulls steadily against the slip, so the
+ * velocity it ends up rolling with is known at once, whatever the curve on the way (Coriolis).
+ */
+export function rollVelocity(b) {
+  return { vx: b.vx - (2 / 7) * (b.vx - R * b.wy), vy: b.vy - (2 / 7) * (b.vy + R * b.wx) };
 }
 
 function advance(b, dt, events, tNow) {
-  if (b.z > 1e-6 || b.vz > 0) {
-    // Free flight: no cloth friction, spin is preserved.
+  if (dt <= 0) return;
+  if (b.fall > 0) { // past the edge of a hole: nothing under it, so nothing slows it (see overHole)
     b.x += b.vx * dt;
     b.y += b.vy * dt;
-    b.vz -= G * dt;
-    b.z += b.vz * dt;
-    if (b.z <= 0) {
-      b.z = 0;
-      const vIn = -b.vz;
-      if (events) events.push({ type: 'land', t: tNow, id: b.id, x: b.x, y: b.y, vz: vIn });
-      b.vz = vIn < 0.25 ? 0 : vIn * PARAMS.eLand;
-    }
+    b.fall += dt;
+    return;
+  }
+  if (b.z > 0 || b.vz !== 0) { // a hit can leave a ball touching the cloth and still going down: it lands at once
+    // Free flight: no cloth friction, spin is preserved.
+    const land = (b.vz + Math.sqrt(b.vz * b.vz + 2 * G * b.z)) / G;
+    const t = Math.min(dt, land);
+    b.x += b.vx * t;
+    b.y += b.vy * t;
+    b.z += b.vz * t - 0.5 * G * t * t;
+    b.vz -= G * t;
+    if (land > dt) return;
+    b.z = 0;
+    const down = -b.vz;
+    if (events) events.push({ type: 'land', t: tNow + t, id: b.id, x: b.x, y: b.y, vz: down });
+    meetCloth(b, down);
+    advance(b, dt - t, events, tNow + t);
     return;
   }
   let t = dt;
@@ -161,59 +344,6 @@ function advance(b, dt, events, tNow) {
   b.wz = Math.abs(b.wz) <= dw ? 0 : b.wz - Math.sign(b.wz) * dw;
 }
 
-// Impulse collision, used only while one of the two balls is in the air (jump shots).
-function collideBalls(A, B, events, t) {
-  const dx = B.x - A.x;
-  const dy = B.y - A.y;
-  const dz = B.z - A.z;
-  const d2 = dx * dx + dy * dy + dz * dz;
-  if (d2 >= 4 * R * R || d2 === 0) return;
-  const d = Math.sqrt(d2);
-  const nx = dx / d;
-  const ny = dy / d;
-  const nz = dz / d;
-  const vn = (A.vx - B.vx) * nx + (A.vy - B.vy) * ny + (A.vz - B.vz) * nz;
-  if (vn <= 0) return; // separating already
-
-  const before = { ax: A.vx, ay: A.vy, bx: B.vx, by: B.vy };
-  const grounded = A.z === 0 && B.z === 0 && A.vz === 0 && B.vz === 0;
-
-  const J = ((1 + PARAMS.eBall) / 2) * vn;
-  A.vx -= J * nx;
-  A.vy -= J * ny;
-  A.vz -= J * nz;
-  B.vx += J * nx;
-  B.vy += J * ny;
-  B.vz += J * nz;
-
-  // Resolve overlap.
-  const push = (2 * R - d) / 2;
-  A.x -= push * nx;
-  A.y -= push * ny;
-  A.z -= push * nz;
-  B.x += push * nx;
-  B.y += push * ny;
-  B.z += push * nz;
-  if (A.z < 0) A.z = 0;
-  if (B.z < 0) B.z = 0;
-
-  if (events) {
-    events.push({
-      type: 'ball',
-      t,
-      a: A.id,
-      b: B.id,
-      ax: A.x,
-      ay: A.y,
-      bx: B.x,
-      by: B.y,
-      air: !grounded,
-      before,
-      after: { ax: A.vx, ay: A.vy, bx: B.vx, by: B.vy },
-    });
-  }
-}
-
 /**
  * Ball-cushion impact after Mathavan, Jackson & Parkin (2010), as implemented in pooltool: the cushion touches the
  * ball above its centre, friction acts at both the cushion contact and the cloth contact, and the impulse is integrated
@@ -225,7 +355,7 @@ function collideBalls(A, B, events, t) {
 function cushion(b, mx, my, events, t) {
   const vn = b.vx * mx + b.vy * my;
   if (vn >= 0) return;
-  const e = Math.min(0.9, Math.max(0.6, PARAMS.eCushion + 0.1 - 0.06 * -vn));
+  const e = Math.max(0.6, PARAMS.eCushion - PARAMS.eCushionLoss * Math.max(0, -vn - 3.5));
   const yx = -mx;
   const yy = -my;
   const xx = yy;
@@ -277,10 +407,10 @@ function cushion(b, mx, my, events, t) {
   b.wx = wx * xx + wy * yx;
   b.wy = wx * xy + wy * yy;
   b.wz = wz;
-  if (events) events.push({ type: 'cushion', t, id: b.id, x: b.x, y: b.y });
+  if (events) events.push({ type: 'cushion', t, id: b.id, x: b.x, y: b.y, speed: -vn });
 }
 
-function bounceOffKnuckles(b, events, t) {
+function bounceOffJaws(b, events, t) {
   const min = R + KNUCKLE_R;
   for (const k of KNUCKLES) {
     const dx = b.x - k.x;
@@ -291,45 +421,126 @@ function bounceOffKnuckles(b, events, t) {
     b.y = k.y + (dy / d) * min;
     cushion(b, dx / d, dy / d, events, t);
   }
+  for (const f of FACINGS) {
+    const gap = facingGap(b, f);
+    if (gap >= -1e-9 || gap < -R || !onFacing(b.x, b.y, f)) continue;
+    b.x -= gap * f.nx;
+    b.y -= gap * f.ny;
+    cushion(b, f.nx, f.ny, events, t);
+  }
 }
 
 const MAX_TRAVEL = 0.01; // m a ball may move between boundary checks (a 10 m/s break covers 21 mm per 1/480 s)
 const MAX_CONTACTS = 64; // contact windows per step before giving up on finding more
 const MIN_APPROACH = 1e-3; // m/s: touching balls closing slower than this are resting, not colliding
 
-const onCloth = (b) => b.active && b.z === 0 && b.vz === 0;
+const WALL_X = TABLE.hx - R;
+const WALL_Y = TABLE.hy - R;
 
-/** Earliest moment within `span` at which two balls on the cloth touch, taking their motion as straight. */
-function nextContact(balls, span) {
+/** Distance between a ball and the plane of a facing, and whether a point is level with the facing itself. */
+const facingGap = (b, f) => (b.x - f.x) * f.nx + (b.y - f.y) * f.ny - R - KNUCKLE_R;
+const onFacing = (x, y, f) => {
+  const s = (x - f.x) * f.dx + (y - f.y) * f.dy;
+  return s > 0 && s < FACING_LENGTH;
+};
+
+/** Time until a gap closes, for a gap and closing speed that hold now; Infinity when it does not within `span`. */
+const closes = (gap, speed, span) => (speed > 1e-9 && gap <= speed * span ? Math.max(gap, 0) / speed : Infinity);
+
+/** Where a circle of radius `min` around the origin is met by a point at p moving at w, or Infinity. */
+function meets(px, py, pz, wx, wy, wz, min, span) {
+  const pw = px * wx + py * wy + pz * wz;
+  if (pw >= 0) return Infinity; // not closing
+  const d2 = px * px + py * py + pz * pz;
+  const c = d2 - min * min;
+  if (c <= 0) return -pw / Math.sqrt(d2) < MIN_APPROACH ? Infinity : 0;
+  const a = wx * wx + wy * wy + wz * wz;
+  const disc = pw * pw - a * c;
+  if (disc < 0) return Infinity;
+  const tau = (-pw - Math.sqrt(disc)) / a;
+  return tau <= span ? tau : Infinity;
+}
+
+/**
+ * The next thing that happens within `span`, taking the motion as straight: two balls touch (j set), or a ball reaches
+ * a cushion or a jaw (nx, ny = the way back into the table; k = the jaw).
+ */
+function nextEvent(balls, span) {
   let best = null;
+  const offer = (tau, event) => { if (tau <= span && (!best || tau < best.tau)) best = { tau, ...event }; };
   for (let i = 0; i < balls.length; i++) {
     const A = balls[i];
-    if (!onCloth(A)) continue;
+    if (!A.active) continue;
     for (let j = i + 1; j < balls.length; j++) {
       const B = balls[j];
-      if (!onCloth(B)) continue;
-      const px = B.x - A.x;
-      const py = B.y - A.y;
-      const wx = B.vx - A.vx;
-      const wy = B.vy - A.vy;
-      const pw = px * wx + py * wy;
-      if (pw >= 0) continue; // not closing
-      const d2 = px * px + py * py;
-      const c = d2 - 4 * R * R;
-      let tau = 0;
-      if (c <= 0) {
-        if (-pw / Math.sqrt(d2) < MIN_APPROACH) continue;
-      } else {
-        const a = wx * wx + wy * wy;
-        const disc = pw * pw - a * c;
-        if (disc < 0) continue;
-        tau = (-pw - Math.sqrt(disc)) / a;
-        if (tau > span) continue;
-      }
-      if (!best || tau < best.tau) best = { tau, i, j };
+      if (!B.active) continue;
+      const tau = meets(B.x - A.x, B.y - A.y, B.z - A.z, B.vx - A.vx, B.vy - A.vy, B.vz - A.vz, 2 * R, span);
+      if (tau !== Infinity) offer(tau, { i, j });
+    }
+    if (A.stick?.met) {
+      const s = A.stick;
+      const tau = meets(A.x - s.x, A.y - s.y, A.z - s.z, A.vx - s.speed * s.dx, A.vy - s.speed * s.dy, A.vz - s.speed * s.dz, R + PARAMS.tipRadius, span);
+      if (tau !== Infinity) offer(tau, { i, tip: true });
+    }
+    if (A.z > PARAMS.cushionTop) continue;
+    const ax = Math.abs(A.x);
+    const ay = Math.abs(A.y);
+    if (ax < WALL_X - 2 * MAX_TRAVEL && ay < WALL_Y - 2 * MAX_TRAVEL) continue;
+    if (ax <= WALL_X) {
+      const s = Math.sign(A.x);
+      const tau = closes(WALL_X - ax, s * A.vx, span);
+      if (tau !== Infinity && Math.abs(A.y + A.vy * tau) < TABLE.hy - CORNER_K) offer(tau, { i, nx: -s, ny: 0 });
+    }
+    if (ay <= WALL_Y) {
+      const s = Math.sign(A.y);
+      const tau = closes(WALL_Y - ay, s * A.vy, span);
+      const x = Math.abs(A.x + A.vx * tau);
+      if (tau !== Infinity && x > SIDE_K && x < TABLE.hx - CORNER_K) offer(tau, { i, nx: 0, ny: -s });
+    }
+    for (const k of KNUCKLES) {
+      if (Math.abs(A.x - k.x) > 0.06 || Math.abs(A.y - k.y) > 0.06) continue;
+      const tau = meets(A.x - k.x, A.y - k.y, 0, A.vx, A.vy, 0, R + KNUCKLE_R, span);
+      if (tau !== Infinity) offer(tau, { i, k });
+    }
+    for (const f of FACINGS) {
+      if (Math.abs(A.x - f.x) > 0.13 || Math.abs(A.y - f.y) > 0.13) continue;
+      const gap = facingGap(A, f);
+      if (gap < -R) continue; // behind the cut: on the bed beside the cushion
+      const tau = closes(gap, -(A.vx * f.nx + A.vy * f.ny), span);
+      if (tau !== Infinity && onFacing(A.x + A.vx * tau, A.y + A.vy * tau, f)) offer(tau, { i, f });
     }
   }
   return best;
+}
+
+/** The balls slow down and curve on the way: correct the moment of an event by what the straight line got wrong. */
+function refine(event, balls, span) {
+  const { i, j, k, f, nx } = event;
+  let { tau } = event;
+  if (tau === 0 || event.tip) return tau;
+  for (let n = 0; n < 2; n++) {
+    const A = { ...balls[i] };
+    advance(A, tau, null, 0);
+    let gap;
+    let speed;
+    if (nx !== undefined) {
+      gap = nx ? WALL_X - Math.abs(A.x) : WALL_Y - Math.abs(A.y);
+      speed = nx ? -nx * A.vx : -event.ny * A.vy;
+    } else if (f) {
+      gap = facingGap(A, f);
+      speed = -(A.vx * f.nx + A.vy * f.ny);
+    } else {
+      const B = k ? { x: k.x, y: k.y, z: A.z, vx: 0, vy: 0, vz: A.vz } : { ...balls[j] };
+      if (!k) advance(B, tau, null, 0);
+      const p = [B.x - A.x, B.y - A.y, B.z - A.z];
+      const d = Math.hypot(...p);
+      gap = d - (k ? R + KNUCKLE_R : 2 * R);
+      speed = -(p[0] * (B.vx - A.vx) + p[1] * (B.vy - A.vy) + p[2] * (B.vz - A.vz)) / d;
+    }
+    if (!(speed > 1e-6)) break; // it only just gets there
+    tau = Math.max(0, Math.min(span, tau + gap / speed));
+  }
+  return tau;
 }
 
 function contactWindow(balls, hit, events, t) {
@@ -346,56 +557,63 @@ function contactWindow(balls, hit, events, t) {
     tMax: PARAMS.contactMax,
   });
   if (!events) return;
-  for (const c of contacts) events.push({ type: 'ball', t, a: c.a, b: c.b, ax: c.ax, ay: c.ay, bx: c.bx, by: c.by, air: false, before: c.before, after: c.after });
+  for (const c of contacts) events.push({ type: 'ball', t, a: c.a, b: c.b, ax: c.ax, ay: c.ay, bx: c.bx, by: c.by, air: c.air, before: c.before, after: c.after });
+}
+
+/** Safety net: a ball that got past the nose line without an event (it was put there, or came down there) goes back. */
+function rails(b, events, t) {
+  if (Math.abs(b.x) > WALL_X + 1e-9 && Math.abs(b.y) < TABLE.hy - CORNER_K) {
+    const s = Math.sign(b.x);
+    b.x = s * WALL_X;
+    cushion(b, -s, 0, events, t);
+  }
+  if (Math.abs(b.y) > WALL_Y + 1e-9 && Math.abs(b.x) > SIDE_K && Math.abs(b.x) < TABLE.hx - CORNER_K) {
+    const s = Math.sign(b.y);
+    b.y = s * WALL_Y;
+    cushion(b, 0, -s, events, t);
+  }
+}
+
+const GONE = 0.13; // m beyond the nose line: past every hole
+
+function drop(b, p, events, t) {
+  const speed = Math.hypot(b.vx, b.vy, b.vz);
+  b.active = false;
+  b.vx = b.vy = b.vz = b.z = b.wx = b.wy = b.wz = 0;
+  if (events) events.push({ type: 'pocket', t, id: b.id, x: p.x, y: p.y, pocket: POCKETS.indexOf(p), speed });
 }
 
 /**
- * Straight cushion: put the ball back on the nose line at the point where it really crossed it, bounce it there,
- * then give it back the time it spent beyond the line. Without this the rebound point drifts with the step size.
+ * A ball whose centre is past the edge of the hole sinks for as long as it is there. A slow one is gone at once; a very
+ * fast one can cross to the back of the pocket, come off it and be out again before it has sunk far enough to be held.
  */
-function rails(b, span, events, t) {
-  const lx = TABLE.hx - R;
-  const ly = TABLE.hy - R;
-  if (Math.abs(b.x) > lx) {
-    const s = Math.sign(b.x);
-    const vn = s * b.vx;
-    const tau = vn > 1e-9 ? Math.min((Math.abs(b.x) - lx) / vn, span) : 0;
-    const y0 = b.y - b.vy * tau;
-    if (Math.abs(y0) < TABLE.hy - CORNER_K) {
-      b.x = s * lx;
-      b.y = y0;
-      cushion(b, -s, 0, events, t);
-      b.x += b.vx * tau;
-      b.y += b.vy * tau;
-    }
-  }
-  if (Math.abs(b.y) > ly) {
-    const s = Math.sign(b.y);
-    const vn = s * b.vy;
-    const tau = vn > 1e-9 ? Math.min((Math.abs(b.y) - ly) / vn, span) : 0;
-    const x0 = Math.abs(b.x - b.vx * tau);
-    if (x0 > SIDE_K && x0 < TABLE.hx - CORNER_K) {
-      b.x -= b.vx * tau;
-      b.y = s * ly;
-      cushion(b, 0, -s, events, t);
-      b.x += b.vx * tau;
-      b.y += b.vy * tau;
-    }
-  }
+function overHole(b, p, events, t) {
+  if (!(b.fall > 0)) b.fall = 1e-9;
+  if (0.5 * G * b.fall * b.fall > PARAMS.holeDepth) { drop(b, p, events, t); return; }
+  const dx = b.x - p.x;
+  const dy = b.y - p.y;
+  const d = Math.hypot(dx, dy);
+  const out = (b.vx * dx + b.vy * dy) / Math.max(d, 1e-9);
+  const behind = p.x === 0 ? dy * p.y > 0 : dx * p.x + dy * p.y > 0; // the open side is towards the table
+  if (!behind || d <= p.r - R || out <= 0) return;
+  const k = (out * (1 + PARAMS.eLiner)) / d;
+  b.vx -= k * dx;
+  b.vy -= k * dy;
 }
 
-function boundaries(balls, span, events, t) {
+function boundaries(balls, events, t) {
   for (const b of balls) {
     if (!b.active) continue;
-    for (const p of POCKETS) {
-      if (b.z < PARAMS.pocketTop && Math.hypot(b.x - p.x, b.y - p.y) < p.r) {
-        b.active = false;
-        b.vx = b.vy = b.vz = b.z = b.wx = b.wy = b.wz = 0;
-        if (events) events.push({ type: 'pocket', t, id: b.id, x: p.x, y: p.y, pocket: POCKETS.indexOf(p) });
-        break;
-      }
-    }
+    const hole = b.z < PARAMS.pocketTop ? POCKETS.find((p) => Math.hypot(b.x - p.x, b.y - p.y) < p.r) : undefined;
+    if (hole) overHole(b, hole, events, t);
+    else b.fall = 0;
     if (!b.active) continue;
+    if (b.z <= PARAMS.cushionTop && (Math.abs(b.x) > TABLE.hx + GONE || Math.abs(b.y) > TABLE.hy + GONE)) {
+      // It skimmed over the mouth: the back of the pocket stops it. The mouths are the only way out at this height.
+      const near = POCKETS.reduce((p, q) => (Math.hypot(b.x - q.x, b.y - q.y) < Math.hypot(b.x - p.x, b.y - p.y) ? q : p));
+      drop(b, near, events, t);
+      continue;
+    }
     if (b.z > PARAMS.cushionTop) {
       // Flying over the cushion: gone if it clears the rail completely.
       if (Math.abs(b.x) > TABLE.hx + R || Math.abs(b.y) > TABLE.hy + R) {
@@ -405,16 +623,16 @@ function boundaries(balls, span, events, t) {
       }
       continue;
     }
-    bounceOffKnuckles(b, events, t);
+    bounceOffJaws(b, events, t);
     // Cushion segments exist only between the knuckles; inside a pocket mouth the ball runs on to the hole.
-    rails(b, span, events, t);
+    rails(b, events, t);
   }
 }
 
 /**
- * Advance the table by dt. The step is cut at every moment two balls on the cloth touch, so a collision is
- * resolved at the real point of contact whatever dt is, and into chunks short enough that a fast ball cannot
- * skip a cushion or pocket check.
+ * Advance the table by dt. The step is cut at every moment two balls touch or a ball reaches a cushion, so both are
+ * resolved at the real point of contact whatever dt is, and into chunks short enough that a fast ball cannot skip a
+ * pocket check.
  */
 export function stepWorld(balls, dt, events, t = 0) {
   let left = dt;
@@ -422,26 +640,36 @@ export function stepWorld(balls, dt, events, t = 0) {
   let windows = 0;
   while (left > 1e-12) {
     let vmax = 0;
-    for (const b of balls) if (b.active) vmax = Math.max(vmax, Math.hypot(b.vx, b.vy));
+    for (const b of balls) if (b.active) vmax = Math.max(vmax, Math.hypot(b.vx, b.vy, b.vz));
     let span = vmax * left > MAX_TRAVEL ? MAX_TRAVEL / vmax : left;
-    const hit = windows < MAX_CONTACTS ? nextContact(balls, span) : null;
-    if (hit) span = hit.tau;
-    if (span > 0) for (const b of balls) if (b.active) advance(b, span, events, now);
+    const hit = windows < MAX_CONTACTS ? nextEvent(balls, span) : null;
+    if (hit) span = refine(hit, balls, span);
+    const chased = balls.find((b) => b.stick);
+    if (span > 0) {
+      for (const b of balls) if (b.active) advance(b, span, events, now);
+      if (chased) moveStick(chased, span);
+    }
     now += span;
     left -= span;
-    if (hit) { windows++; contactWindow(balls, hit, events, now); }
-
-    for (let i = 0; i < balls.length; i++) {
-      const A = balls[i];
-      if (!A.active) continue;
-      for (let j = i + 1; j < balls.length; j++) {
-        const B = balls[j];
-        if (B.active && !(onCloth(A) && onCloth(B))) collideBalls(A, B, events, now);
+    const [vx, vy] = chased ? [chased.vx, chased.vy] : [];
+    if (hit) {
+      windows++;
+      const b = balls[hit.i];
+      if (hit.j !== undefined) contactWindow(balls, hit, events, now);
+      else if (hit.tip) { if (b.stick) secondHit(b, events, now); }
+      else if (hit.k) {
+        const d = Math.hypot(b.x - hit.k.x, b.y - hit.k.y);
+        cushion(b, (b.x - hit.k.x) / d, (b.y - hit.k.y) / d, events, now);
+      } else if (hit.f) cushion(b, hit.f.nx, hit.f.ny, events, now);
+      else {
+        if (hit.nx) b.x = -hit.nx * WALL_X;
+        else b.y = -hit.ny * WALL_Y;
+        cushion(b, hit.nx, hit.ny, events, now);
       }
     }
-    // The cloth absorbs any downward velocity left over from a collision.
-    for (const b of balls) if (b.z === 0 && b.vz < 0) b.vz = 0;
-    boundaries(balls, span, events, now);
+    boundaries(balls, events, now);
+    if (chased?.stick && !chased.stick.met && (chased.vx !== vx || chased.vy !== vy)) chased.stick = { ...chased.stick, met: true };
+    if (chased && !chased.active) delete chased.stick;
   }
 }
 

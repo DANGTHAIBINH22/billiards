@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createBall, stepWorld, strike, simulate, R } from '../js/physics.js';
+import { R, TABLE, createBall, strike, simulate, stepWorld } from '../js/physics.js';
 
 const DEG = Math.PI / 180;
 
@@ -53,26 +53,21 @@ test('running english opens the rebound, reverse english closes it', () => {
   assert.ok(angleOf(run) < angleOf(rev), `running ${angleOf(run)} vs reverse ${angleOf(rev)}`);
 });
 
-test('path curvature after a rail fades from bounce to bounce', () => {
-  const c = createBall(0, -0.9, -0.2);
-  strike(c, 20 * DEG, 3, 0.5, 0);
-  const r = simulate([c], { tMax: 12, sampleEvery: 2 });
-  const hits = r.events.filter((e) => e.type === 'cushion').map((e) => e.t);
-  assert.ok(hits.length >= 3);
-  const bounds = [0, ...hits, r.duration];
-  const rate = (k) => {
-    const pts = r.paths[0].filter((q) => q[2] > bounds[k] + 0.02 && q[2] < bounds[k + 1] - 0.02);
-    let turn = 0;
-    let len = 0;
-    let prev = null;
-    for (let i = 1; i < pts.length; i++) {
-      const h = Math.atan2(pts[i][1] - pts[i - 1][1], pts[i][0] - pts[i - 1][0]);
-      if (prev !== null) { let d = h - prev; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; turn += d; }
-      prev = h;
-      len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+test('between two parallel rails the slip a bounce leaves, which is what bends the path, gets smaller each time', () => {
+  // Not the bend per metre: that grows as the ball slows down.
+  let tried = 0;
+  for (const y of [-0.4, -0.1, 0.2]) for (const deg of [60, 66, 72, 78]) for (const a of [-0.4, 0, 0.4]) {
+    const c = createBall(0, -0.9, y);
+    strike(c, deg * DEG, 3, a, 0);
+    const slip = [];
+    const events = [];
+    for (let i = 0; i < 480 * 8 && slip.length < 3; i++) {
+      stepWorld([c], 1 / 480, events, i / 480);
+      const rails = events.filter((e) => e.type === 'cushion');
+      if (rails.some((e) => Math.abs(e.y) < TABLE.hy - 0.05) || !c.active) break; // an end rail or a pocket
+      if (rails.length > slip.length) slip.push(Math.hypot(c.vx - R * c.wy, c.vy + R * c.wx));
     }
-    return Math.abs(turn / len);
-  };
-  assert.ok(rate(0) < 0.01, 'straight before the first rail');
-  assert.ok(rate(1) > rate(2), `after rail 1: ${rate(1)}, after rail 2: ${rate(2)}`);
+    for (let k = 1; k < slip.length; k++) { tried++; assert.ok(slip[k] < slip[k - 1], `${deg} deg from ${y}, side ${a}: ${slip.map((v) => v.toFixed(2))}`); }
+  }
+  assert.ok(tried >= 20, `${tried} pairs of bounces`);
 });

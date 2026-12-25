@@ -3,7 +3,8 @@
 import { R, TABLE } from './physics.js';
 
 export const SCENARIO_VERSION = 1;
-export const TIP_LIMIT = 0.5; // max cue-tip offset, in ball radii (beyond this = miss-cue)
+export const TIP_LIMIT = 0.5; // largest cue-tip offset, in ball radii, that is safe with chalk on
+export const TIP_MAX = 0.6; // as far out as the player can put it: a miscue is certain there
 export const MAX_ENCODED = 4096; // longest accepted ?s= payload
 export const LESSON_ID = /^[a-z0-9-]{1,64}$/;
 
@@ -17,10 +18,18 @@ const VIEWS = ['persp', 'top', 'cue', 'fps', 'cheek'];
 const TOP_SPEED = 7; // m/s at 100% for an ordinary shot
 const TOP_SPEED_JUMP = 5.5;
 const TOP_SPEED_BREAK = 10.5; // a firm break; ordinary shots keep their finer scale
+const TOP_SPEED_MASSE = 5.5; // 12 mph, the fastest case in Alciatore's TP A.19: there is no room for a long stroke
+const STEEP = [35 / DEG, 60 / DEG]; // the top speed falls to that between these slopes
+export const RAISE = { min: 15, max: 85 }; // degrees the playing cue can be raised to by hand
 
-/** Cue-ball launch speed (m/s) for a power setting of 1-100. `breakPower` stretches the scale for a break shot. */
-export function shotSpeed(power, jump = false, breakPower = false) {
-  const top = jump ? TOP_SPEED_JUMP : breakPower ? TOP_SPEED_BREAK : TOP_SPEED;
+/**
+ * Cue-ball launch speed (m/s) for a power setting of 1-100. `breakPower` stretches the scale for a break shot, a cue
+ * held steeply (`elev`, rad) shrinks it.
+ */
+export function shotSpeed(power, jump = false, breakPower = false, elev = 0) {
+  const level = breakPower ? TOP_SPEED_BREAK : TOP_SPEED;
+  const steep = clamp((elev - STEEP[0]) / (STEEP[1] - STEEP[0]), 0, 1);
+  const top = jump ? TOP_SPEED_JUMP : level + (TOP_SPEED_MASSE - level) * steep;
   return 0.4 + (power / 100) * (top - 0.4);
 }
 
@@ -51,6 +60,9 @@ function normalizeShot(raw) {
   };
   // Only present when set, so scenarios written before break power existed stay byte-identical.
   if (s.breakPower === true && shot.elev === 0) shot.breakPower = true;
+  // `elev` has always meant the jump cue; a playing cue raised by hand has its own field.
+  const raise = num(s.raise, 0);
+  if (raise > 0 && shot.elev === 0) shot.raise = Math.round(clamp(raise, RAISE.min, RAISE.max));
   return shot;
 }
 
@@ -125,18 +137,18 @@ export function validateScenario(raw) {
   };
 }
 
-/** Scenario of the live table. `shot` uses the app's units (angle and elev in radians). */
-export function scenarioFromState(balls, shot, jump, elev, breakPower = false) {
+/** Scenario of the live table. `shot` uses the app's units (angle, elev and raise in radians). */
+export function scenarioFromState(balls, shot, jump, elev, breakPower = false, raise = 0) {
   return validateScenario({
     v: SCENARIO_VERSION,
     balls: balls.filter((b) => b.active).map((b) => ({ id: b.id, x: b.x, y: b.y })),
-    shot: { angle: shot.angle * DEG, power: shot.power, a: shot.a, b: shot.b, elev: jump ? elev * DEG : 0, breakPower },
+    shot: { angle: shot.angle * DEG, power: shot.power, a: shot.a, b: shot.b, elev: jump ? elev * DEG : 0, breakPower, raise: raise * DEG },
   });
 }
 
 /** App-side shot settings (radians) from a scenario shot (degrees). */
 export function shotToState(s) {
-  return { shot: { angle: s.angle / DEG, power: s.power, a: s.a, b: s.b }, jump: s.elev > 0, elev: s.elev > 0 ? s.elev / DEG : null, breakPower: s.breakPower === true };
+  return { shot: { angle: s.angle / DEG, power: s.power, a: s.a, b: s.b }, jump: s.elev > 0, elev: s.elev > 0 ? s.elev / DEG : null, breakPower: s.breakPower === true, raise: (s.raise ?? 0) / DEG };
 }
 
 /** base64url of the compact JSON, for the ?s= share link. */

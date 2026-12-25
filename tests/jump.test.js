@@ -7,7 +7,7 @@ const rad = (d) => (d * Math.PI) / 180;
 function jump({ elev = 40, v0 = 4.5, blockerX = -0.2 }) {
   const cue = createBall(0, -0.5, 0);
   const blocker = createBall(1, blockerX, 0);
-  strike(cue, 0, v0, 0, 0, rad(elev));
+  strike(cue, 0, v0, 0, 0, rad(elev), true);
   return simulate([cue, blocker], { tMax: 1.5 });
 }
 
@@ -33,7 +33,7 @@ test('too low a jump still hits the blocker (airborne contact)', () => {
 
 test('jumping hard over the rail sends the ball off the table', () => {
   const cue = createBall(0, 1.0, 0);
-  strike(cue, 0, 5, 0, 0, rad(40));
+  strike(cue, 0, 5, 0, 0, rad(40), true);
   const r = simulate([cue], { tMax: 2 });
   assert.ok(r.events.some((e) => e.type === 'off' && e.id === 0));
 });

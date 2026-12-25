@@ -1,0 +1,17 @@
+{
+  "v": 1,
+  "id": "kick-ba-bang-goc-5",
+  "title": "Kick nhiều băng: hệ góc 5",
+  "prompt": "Bi 1 nằm sát băng dưới và bị hai bi chắn. Hãy đưa bi cái qua băng trên, băng phải rồi mới tới bi 1. Muốn vậy bi cái phải hướng về điểm 3 của băng dưới, đếm từ lỗ góc dưới-phải. Cơ đi qua lỗ góc dưới-trái là số 5; 5 trừ 3 bằng 2 nên ngắm vào điểm 2 của băng trên, đếm từ lỗ góc trên-phải. Hướng cơ đã đúng sẵn. Cú khởi đầu không phê nên bi cái về thiếu: hãy đưa đầu cơ sang phải để có phê thuận.",
+  "balls": [
+    { "id": 0, "x": -0.866, "y": -0.42 },
+    { "id": 1, "x": 0.48, "y": -0.6 },
+    { "id": 2, "x": -0.2, "y": -0.47 },
+    { "id": 3, "x": -0.2, "y": -0.53 }
+  ],
+  "shot": { "angle": 37.42, "power": 36, "a": 0, "b": 0 },
+  "demo": { "angle": 37.42, "power": 36, "a": 0.35, "b": 0.1 },
+  "goal": { "firstContact": 1, "cueRails": 2, "noScratch": true },
+  "lines": "aim",
+  "view": "top"
+}

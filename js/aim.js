@@ -1,15 +1,34 @@
 // Prediction layer: runs the real engine on a copy of the table and extracts
 // the numbers a player cares about (cut angle, thickness, exit lines, result).
-import { R, TABLE, KNUCKLES, cloneBalls, strike, simulate } from './physics.js';
+import { R, TABLE, FACINGS, cloneBalls, createBall, rollVelocity, strike, simulate } from './physics.js';
 
 const DEG = 180 / Math.PI;
 
 export function predict(balls, shot, tMax) {
   const work = cloneBalls(balls);
   const cue = work[0];
-  strike(cue, shot.angle, shot.speed, shot.a, shot.b, shot.elev || 0);
+  strike(cue, shot.angle, shot.speed, shot.a, shot.b, shot.elev || 0, shot.jump, shot.endMass, shot.stick);
   const sim = simulate(work, { tMax });
   return { sim, info: analyze(sim, shot) };
+}
+
+/**
+ * How a player aims a masse: `point` is where the line of the cue meets the cloth, `direction` (rad) the way the ball
+ * will roll in the end, very nearly from the ball's base towards that point.
+ */
+export function masseAim(cue, shot) {
+  const [ca, sa, ce, se] = [Math.cos(shot.angle), Math.sin(shot.angle), Math.cos(shot.elev), Math.sin(shot.elev)];
+  const back = Math.sqrt(Math.max(1 - shot.a ** 2 - shot.b ** 2, 0));
+  const down = (1 + shot.b * ce + back * se) / se; // from the tip along the cue to the cloth, in units of R
+  const ahead = shot.b * se - back * ce + ce * down;
+  const ball = createBall(0);
+  strike(ball, shot.angle, shot.speed, shot.a, shot.b, shot.elev, shot.jump, shot.endMass);
+  const { vx, vy } = rollVelocity(ball);
+  return {
+    point: { x: cue.x + R * (shot.a * sa + ahead * ca), y: cue.y + R * (-shot.a * ca + ahead * sa) },
+    direction: Math.atan2(vy, vx),
+    speed: Math.hypot(vx, vy),
+  };
 }
 
 // Signed difference of two angles in (-180, 180] degrees.
@@ -133,18 +152,22 @@ function lineDist(a, b, k) {
   return Math.abs(dx * (k.y - a.y) - dy * (k.x - a.x)) / Math.hypot(dx, dy);
 }
 
+const THROAT = 0.03; // m along the facings: about where the ball drops
+
 /**
  * Best point to aim the object ball at: the spot on the pocket mouth (between its two knuckles) that keeps the
- * ball furthest from both jaw tips. Aiming at the hole centre clips the near knuckle on shallow approaches.
+ * ball furthest from the jaws, at the knuckles and where the facings have closed in on it. Aiming at the hole centre
+ * clips the near knuckle on shallow approaches.
  */
 function mouthAimPoint(target, pocket) {
-  const ks = KNUCKLES.filter((k) => Math.hypot(k.x - pocket.x, k.y - pocket.y) < 0.2);
-  if (ks.length !== 2) return pocket;
+  const fs = FACINGS.filter((f) => Math.hypot(f.x - pocket.x, f.y - pocket.y) < 0.2);
+  if (fs.length !== 2) return pocket;
+  const jaws = fs.flatMap((f) => [f, { x: f.x + THROAT * f.dx, y: f.y + THROAT * f.dy }]);
   let best = pocket;
   let bestScore = -Infinity;
   for (let s = 0.1; s <= 0.9; s += 0.02) {
-    const p = { x: ks[0].x + (ks[1].x - ks[0].x) * s, y: ks[0].y + (ks[1].y - ks[0].y) * s };
-    const score = Math.min(lineDist(target, p, ks[0]), lineDist(target, p, ks[1]));
+    const p = { x: fs[0].x + (fs[1].x - fs[0].x) * s, y: fs[0].y + (fs[1].y - fs[0].y) * s };
+    const score = Math.min(...jaws.map((k) => lineDist(target, p, k)));
     if (score > bestScore) { bestScore = score; best = p; }
   }
   return best;
@@ -194,8 +217,9 @@ export function aimForPocket(cue, target, pocket, ctx) {
 
 /** Place a cue ball and an object ball so the shot sends the object into `pocket` at a given cut. */
 export function cutShot(target, pocket, cutDeg, dist = 0.5) {
-  const ux = pocket.x - target.x;
-  const uy = pocket.y - target.y;
+  const aim = mouthAimPoint(target, pocket);
+  const ux = aim.x - target.x;
+  const uy = aim.y - target.y;
   const len = Math.hypot(ux, uy);
   const u = Math.atan2(uy, ux);
   const g = { x: target.x - (2 * R * ux) / len, y: target.y - (2 * R * uy) / len };
