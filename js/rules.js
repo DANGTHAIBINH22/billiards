@@ -47,6 +47,9 @@ export function struckTwice(events, touching = []) {
     || (e.type === 'ball' && (e.a === 0 || e.b === 0) && !touching.includes(e.a === 0 ? e.b : e.a)));
 }
 
+/** Copy of everything a game remembers; its functions stay behind. */
+export const memoryOf = (g) => structuredClone(Object.fromEntries(Object.entries(g).filter(([, v]) => typeof v !== 'function')));
+
 export function createGame({ kind, players = ['Người chơi 1', 'Người chơi 2'], zone = 'kitchen', threeBall = false }) {
   const maxBall = kind === 8 ? 15 : kind === 9 ? 9 : 10;
   const onTable = new Set(Array.from({ length: maxBall }, (_, i) => i + 1));
@@ -364,6 +367,10 @@ export function createGame({ kind, players = ['Người chơi 1', 'Người chơ
       g.message = `${g.players[pusher].name} đánh tiếp (đối thủ trả lượt).`;
     } else g.message = `${g.players[g.current].name} đánh từ thế này.`;
   };
+
+  /** The state before a shot, and back to it when the shot is played again. */
+  g.save = () => memoryOf(g);
+  g.restore = (memory) => { Object.assign(g, structuredClone(memory)); };
 
   return g;
 }

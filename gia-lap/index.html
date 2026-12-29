@@ -65,7 +65,7 @@
       </span>
       <div class="seg" id="views" role="group" aria-label="Góc nhìn">
         <button data-view="persp" class="on" title="Phím 1">3D</button>
-        <button data-view="top" title="Phím 2">Trên</button>
+        <button data-view="top" title="Phím 2: nhìn từ trên, bấm lần nữa để quay lại">Trên</button>
         <button data-view="player" title="Phím 3: cúi, phím 4: đứng">Người chơi</button>
         <button data-view="cheek" title="Phím 5">Ngắm má</button>
       </div>
@@ -202,18 +202,21 @@
 
     <div class="actions">
       <button id="shoot" class="primary">Bắn (Space)</button>
-      <button id="undo">Hoàn tác</button>
+      <button id="undo" title="Phím Z: đưa bi về trước cú vừa đánh">Đánh lại</button>
       <button id="reset">Đặt lại</button>
     </div>
     <label class="check"><input id="slowmo" type="checkbox"> Quay chậm ¼×</label>
   </aside>
 
   <button id="panelToggle" aria-expanded="true" aria-controls="panel">Điều khiển</button>
+  <button id="topToggle" aria-pressed="false" title="Phím 2: nhìn cả bàn từ trên xuống, bấm lần nữa để quay lại">Nhìn trên</button>
 
-  <!-- Last shot, and the way to its replay -->
+  <!-- Last shot, its replay, and the way to play it again -->
   <section id="shotCard" class="card" hidden>
     <p id="shotText" role="status"></p>
-    <button id="replay">Xem lại</button>
+    <button id="replay" title="Phím R">Xem lại</button>
+    <button id="replayTop" title="Phím 2" hidden>Nhìn từ trên</button>
+    <button id="retake" title="Phím Z: đưa bi về trước cú vừa đánh">Đánh lại</button>
   </section>
 
   <!-- Everything needed to play from the player's own eyes -->

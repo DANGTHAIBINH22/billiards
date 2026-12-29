@@ -53,7 +53,10 @@ const state = {
   swing: null, // { t, line, speed, power } while the button's stroke plays
   struck: null, // the shot in progress or just finished: { speed, power, byHand, t, follow }
   replay: null,
-  undo: null,
+  replayTop: null, // watch replays from above: true or false once the player has said so in this view
+  undo: null, // everything as it was before the last shot, for retakeShot()
+  beforeTop: 'player', // the view the "from above" button goes back to
+  turned: false, // seen from above on a tall screen, with the head of the table at the bottom
   slowmo: false,
   dirty: true,
   pending: null,
@@ -219,6 +222,10 @@ scene.add(goalMarks);
 
 // ---------- Layout / camera ----------
 const avail = { w: 1, h: 1 }; // part of the viewport not covered by the control panel
+const LONG_SIDE = TABLE.hx + 0.22; // m from the middle to just outside the rails
+const SHORT_SIDE = TABLE.hy + 0.2;
+const BUTTON_ROW = 84; // px, with the line of text about the last shot
+const seenFromAbove = () => (state.replay ? state.replay.top : state.view === 'top');
 const MIN_TABLE_W = 600; // below this the lesson cards overlap the table rather than shrink it further
 
 function layout() {
@@ -229,19 +236,36 @@ function layout() {
   const panel = $('panel');
   const pr = panel.getBoundingClientRect();
   const collapsed = panel.classList.contains('collapsed');
-  if (w <= 760) {
-    const ph = collapsed ? $('playBar').offsetHeight : pr.height;
+  const above = seenFromAbove();
+  const bar = $('playBar').offsetHeight;
+  if (w <= 760 && (h > 500 || !above)) {
+    // From above the whole table has to stay clear: of the row of buttons over the bar, or of the replay's card
+    const row = !above ? 0 : state.replay ? $('shotCard').offsetHeight + 16 : BUTTON_ROW;
+    const ph = (collapsed ? bar : pr.height) + row;
     const bottomOf = (id) => ($(id).hidden ? 0 : $(id).getBoundingClientRect().bottom);
     const top = Math.max(bottomOf('hud'), bottomOf('score'), bottomOf('lesson'));
     Object.assign(avail, { w, h: h - ph - top });
     camera.setViewOffset(w, h, 0, (ph - top) / 2, w, h);
+  } else if (above) {
+    const bottom = bar + (h > 500 ? 74 : 52); // the hint and the last shot's card
+    const room = h - bottom;
+    const rightOf = (id) => ($(id).hidden ? 0 : $(id).getBoundingClientRect().right);
+    const edge = collapsed ? 0 : pr.width + 32;
+    const least = Math.min(MIN_TABLE_W, (room * LONG_SIDE) / SHORT_SIDE);
+    let left = Math.max(rightOf('hud'), rightOf('score'), rightOf('lesson'), h > 500 || state.replay ? 0 : 112) + 8; // 112: the last shot's buttons
+    let right = state.replay ? edge : w - $('topToggle').getBoundingClientRect().left;
+    const squeeze = Math.max(0, Math.min(1, (w - edge - least) / (left + right - edge || 1)));
+    left *= squeeze; // on a narrow window the cards may lie over the ends of the table
+    right = edge + (right - edge) * squeeze;
+    Object.assign(avail, { w: w - right - left, h: room });
+    camera.setViewOffset(w, h, (right - left) / 2, bottom / 2, w, h);
   } else {
     const right = collapsed ? 0 : pr.width + 32;
     // A lesson stacks its cards down the left edge: keep the table clear of them when the window is wide enough.
     const cards = state.lesson ? $('lesson').getBoundingClientRect().right + 16 : 0;
     const left = w - right - cards >= MIN_TABLE_W ? cards : 0;
     Object.assign(avail, { w: w - right - left, h });
-    camera.setViewOffset(w, h, (right - left) / 2, $('playBar').offsetHeight / 2, w, h); // the bar covers the cue otherwise
+    camera.setViewOffset(w, h, (right - left) / 2, bar / 2, w, h); // the bar covers the cue otherwise
   }
   camera.updateProjectionMatrix();
 }
@@ -261,9 +285,12 @@ new ResizeObserver(() => {
   layout();
 }).observe($('lesson'));
 
+new ResizeObserver(() => document.body.style.setProperty('--shot-h', `${$('shotCard').offsetHeight}px`)).observe($('shotCard'));
+
+const orbits = () => state.view === 'persp' || state.view === 'top';
 function resize() {
   layout();
-  if (state.view === 'persp' || state.view === 'top') frameView(state.view);
+  if (state.replay) { placeReplayCamera(); state.replay.resized = true; } else if (orbits()) frameView(state.view);
 }
 
 function fitDistance(halfW, halfH) {
@@ -273,13 +300,48 @@ function fitDistance(halfW, halfH) {
 }
 
 function frameView(view) {
-  const fit = fitDistance(TABLE.hx + 0.22, TABLE.hy + 0.2);
+  // From above, a tall screen shows the table lengthways, nearly twice as large. A lesson keeps it lying: its text says
+  // "top right pocket" and "upper rail". Which way it lies depends on the screen alone: it must not flip as the panel opens.
+  const turned = view === 'top' && !state.lesson && innerHeight > innerWidth;
+  const fit = turned ? fitDistance(SHORT_SIDE, LONG_SIDE) : fitDistance(LONG_SIDE, SHORT_SIDE);
   // On a narrow portrait screen the whole table only fits from beyond the usual limit; without this the table ran
   // off both sides of a phone and the far pockets could not be seen.
   controls.maxDistance = Math.max(MAX_ZOOM_OUT, fit * 1.2);
-  camera.position.set(0, fit * (view === 'top' ? 1.02 : 0.9), view === 'top' ? 0.0001 : fit * 0.7);
+  controls.enableDamping = false; // drops what is left of a swing, which would tilt or shift the new picture
+  controls.update();
+  controls.enableDamping = true;
+  if (view === 'top') camera.position.set(turned ? -0.0001 : 0, fit * 1.02, turned ? 0 : 0.0001);
+  else camera.position.set(0, fit * 0.9, fit * 0.7);
   controls.target.set(0, 0, 0);
   controls.update();
+  turnNames(turned);
+}
+
+const TURNED_NAMES = ['góc dưới-phải', 'góc trên-phải', 'góc dưới-trái', 'góc trên-trái', 'giữa phải', 'giữa trái'];
+const pocketName = (idx) => (state.turned ? TURNED_NAMES : POCKET_NAMES)[idx];
+/** Pockets are called by where they are in the picture, so their names and buttons turn with the table. */
+function turnNames(turned) {
+  if (turned === state.turned) return;
+  state.turned = turned;
+  for (const id of ['pocketBtns', 'aimPockets']) {
+    $(id).classList.toggle('turned', turned);
+    for (const idx of turned ? [3, 1, 5, 4, 2, 0] : [2, 5, 3, 0, 4, 1]) {
+      const b = $(id).querySelector(`[data-pocket="${idx}"]`);
+      b.textContent = pocketName(idx).replace('góc trên-', 'Góc T-').replace('góc dưới-', 'Góc D-').replace('giữa', 'Giữa');
+      $(id).append(b);
+    }
+  }
+  updateCallUI();
+}
+
+/** Dragging the picture from above must not carry the table out of sight. */
+function keepTableInSight() {
+  const t = controls.target;
+  const dx = Math.max(-TABLE.hx, Math.min(TABLE.hx, t.x)) - t.x;
+  const dz = Math.max(-TABLE.hy, Math.min(TABLE.hy, t.z)) - t.z;
+  if (!dx && !dz) return;
+  t.x += dx; t.z += dz;
+  camera.position.x += dx; camera.position.z += dz;
 }
 
 /** Scenario files and old share links still name the two views the player view replaced. */
@@ -291,22 +353,34 @@ function setView(name) {
   cancelCharge();
   const v = name in OLD_VIEWS ? 'player' : name;
   const entering = v === 'player' && state.view !== 'player';
+  if (v === 'top' && state.view !== 'top') state.beforeTop = state.view;
+  if (v !== state.view) state.replayTop = null;
   if (name in OLD_VIEWS) changeStance(OLD_VIEWS[name], entering);
   state.view = v;
   if (entering) { controls.maxDistance = MAX_ZOOM_OUT; body.walkFrom(poseOf(camera), true); }
-  // The player view is played on the table itself; the panel stays one tap away.
-  if (!isPhone() && !state.panelPinned) setPanel(v !== 'player');
+  // The player view and the one from above are played on the table itself; the panel stays one tap away.
+  if (!isPhone() && !state.panelPinned) setPanel(v !== 'player' && (v !== 'top' || (!!state.lesson && innerHeight > 500)));
   document.querySelectorAll('#views button').forEach((b) => b.classList.toggle('on', b.dataset.view === v));
-  controls.enabled = v === 'persp' || v === 'top';
+  $('topToggle').classList.toggle('on', v === 'top');
+  $('topToggle').setAttribute('aria-pressed', String(v === 'top'));
+  controls.enabled = orbits();
+  // From above the picture is moved, not tilted
+  controls.enableRotate = v !== 'top';
+  controls.enablePan = v === 'top';
+  controls.touches.TWO = v === 'top' ? THREE.TOUCH.DOLLY_PAN : THREE.TOUCH.DOLLY_ROTATE;
+  controls.mouseButtons.RIGHT = v === 'top' ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
   const fov = v === 'cheek' ? 20 : 42;
   if (v !== 'player' && camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
   endDrag();
   applyCueGhost();
   syncPlayBar();
   layout();
-  if (v === 'persp' || v === 'top') frameView(v); // last: the panel has come or gone, and with it the room for the table
+  if (orbits()) frameView(v); // last: the panel has come or gone, and with it the room for the table
+  else turnNames(false);
   state.dirty = true;
 }
+/** To the view from above, and back to where the player was. */
+const toggleTop = () => setView(state.view === 'top' ? state.beforeTop : 'top');
 
 /**
  * Make the cue ball see-through so the overlap with the object ball is readable: in the cheek view, and for a player low
@@ -520,6 +594,7 @@ function applyScenario(sc) {
   renderLesson();
   afterSetup();
   setView(sc.view);
+  state.beforeTop = 'player';
 }
 
 function leaveScenario() {
@@ -820,7 +895,7 @@ function syncCheekUI(info) {
   if (ap && Math.abs(ap.angle - state.shot.angle) < 1e-9) {
     document.querySelector(`#aimPockets button[data-pocket="${ap.idx}"]`)?.classList.add('on');
     const ok = info.pocketOf[info.object.id] === ap.idx;
-    html += `<br>${ok ? '✓ Bi vào ' : '✗ Chưa vào '}lỗ ${POCKET_NAMES[ap.idx]}${ok ? '' : ' (tăng lực, đổi má hoặc bị bi/đầu hàm chặn)'}`;
+    html += `<br>${ok ? '✓ Bi vào ' : '✗ Chưa vào '}lỗ ${pocketName(ap.idx)}${ok ? '' : ' (tăng lực, đổi má hoặc bị bi/đầu hàm chặn)'}`;
   }
   out.innerHTML = html;
 }
@@ -1017,7 +1092,7 @@ function syncModeUI() {
   const match = !!state.game;
   const lesson = !!state.lesson;
   $('practiceGroup').hidden = match || lesson;
-  $('undo').hidden = match || lesson;
+  $('undo').hidden = lesson; // it has its own "Thử lại"
   $('reset').hidden = match || lesson;
   $('score').hidden = !match;
   // A lesson fixes its own assist level, and the auto-aim buttons would solve a potting drill outright.
@@ -1089,15 +1164,16 @@ function updateCallUI() {
     b.classList.toggle('on', Number(b.dataset.pocket) === pocket);
     b.setAttribute('aria-pressed', Number(b.dataset.pocket) === pocket);
   });
-  $('callInfo').textContent = pocket != null && ball == null ? `${POCKET_NAMES[pocket]} (chọn bi)` : pocket != null ? `bi ${ball} → ${POCKET_NAMES[pocket]}` : g.mayPlaySafe?.() ? '(chưa gọi: đánh thủ)' : '(chọn lỗ)';
+  $('callInfo').textContent = pocket != null && ball == null ? `${pocketName(pocket)} (chọn bi)` : pocket != null ? `bi ${ball} → ${pocketName(pocket)}` : g.mayPlaySafe?.() ? '(chưa gọi: đánh thủ)' : '(chọn lỗ)';
   // The panel with the buttons is usually closed: the call has to show on the scoreboard as well.
+  const tap = state.view === 'player' ? 'đứng dậy, chạm' : 'chạm';
   $('callLine').textContent = pocket != null && ball != null
-    ? `Gọi: bi ${ball} → ${POCKET_NAMES[pocket]}`
+    ? `Gọi: bi ${ball} → ${pocketName(pocket)}`
     : pocket != null
-      ? `Lỗ ${POCKET_NAMES[pocket]}, chưa gọi bi: đứng dậy, chạm vào bi.`
+      ? `Lỗ ${pocketName(pocket)}, chưa gọi bi: ${tap} vào bi.`
       : ball != null
-        ? `Gọi bi ${ball}, chưa gọi lỗ: đứng dậy, chạm vào lỗ.`
-        : 'Chưa gọi: đứng dậy, chạm vào bi rồi chạm vào lỗ.';
+        ? `Gọi bi ${ball}, chưa gọi lỗ: ${tap} vào lỗ.`
+        : `Chưa gọi: ${tap} vào bi rồi chạm vào lỗ.`;
   if (pocket != null) {
     const p = POCKETS[pocket];
     callRing.position.set(p.x, 0.006, -p.y);
@@ -1366,7 +1442,6 @@ function dragBall(e) {
   if (!to) return;
   Object.assign(state.balls[drag.id], to);
   syncMeshes();
-  state.undo = null;
   state.aimPocket = null;
   state.dirty = true;
 }
@@ -1435,7 +1510,7 @@ el.addEventListener('pointerdown', (e) => {
     if (cheekTarget()) { drag = { kind: 'cheek' }; cheekAt(p); return; }
   }
   if (player) drag = { kind: 'turn', walking: state.stance === 'walking', x: e.clientX, y: e.clientY, moved: 0 };
-  else if (p) { drag = { kind: 'aim' }; aimAt(p); }
+  else if (p && !callAt(p)) { drag = { kind: 'aim' }; aimAt(p); }
 });
 
 const fingersApart = () => { const [p, q] = pointers.values(); return Math.max(20, Math.hypot(p.x - q.x, p.y - q.y)); };
@@ -1503,20 +1578,26 @@ const DECIDE = 8; // px before a drag on the cue is taken for aiming (sideways) 
 const STROKE_KEY = 'KeyF';
 let stroke = null;
 
-/** Standing: a tap on a ball turns the player towards it, a tap on a pocket calls it. */
-function tapTable(p) {
-  if (!p || state.phase !== 'aim') return;
-  if (state.game?.needsCall()) {
-    const idx = POCKETS.findIndex((q) => Math.hypot(q.x - p.x, q.y - p.y) < 0.14);
-    if (idx >= 0) { state.callPocket = idx; updateCallUI(); toast(`Gọi lỗ ${POCKET_NAMES[idx]}`); return; }
-  }
+/** Call the pocket or the ball at `p`. @returns true when it was a pocket: nobody aims at one by pressing on it */
+function callAt(p) {
+  const g = state.game;
+  if (!g?.needsCall()) return false;
+  const idx = POCKETS.findIndex((q) => Math.hypot(q.x - p.x, q.y - p.y) < 0.14);
+  if (idx >= 0) { state.callPocket = idx; updateCallUI(); toast(`Gọi lỗ ${pocketName(idx)}`); return true; }
   const b = nearestBall(p, R * 2.5, false);
-  if (!b) return;
-  if (state.game?.needsCall() && state.lines === 'off' && (onlyCall(state.game) ?? b.id) === b.id && b.id !== 0) {
+  if (b && b.id !== state.callBall && state.lines === 'off' && (onlyCall(g) ?? b.id) === b.id) {
     state.callBall = b.id;
     updateCallUI();
     toast(`Gọi bi ${b.id}`);
   }
+  return false;
+}
+
+/** Standing: a tap on a ball turns the player towards it, a tap on a pocket calls it. */
+function tapTable(p) {
+  if (!p || state.phase !== 'aim' || callAt(p)) return;
+  const b = nearestBall(p, R * 2.5, false);
+  if (!b) return;
   aimAt(b);
   if (state.stance === 'walking') changeStance('standing'); // over to that shot
 }
@@ -1740,7 +1821,9 @@ $('thickSide').addEventListener('click', (e) => {
   applyThickness(state.pending?.info?.hit ? state.pending.info.thickness : Number($('thick').value) / 100);
 });
 $('aimPockets').addEventListener('click', (e) => { const p = e.target.closest('button')?.dataset.pocket; if (p !== undefined) applyPocket(Number(p)); });
-$('undo').addEventListener('click', undoShot);
+for (const id of ['undo', 'retake']) $(id).addEventListener('click', retakeShot);
+$('replayTop').addEventListener('click', toggleReplayTop);
+$('topToggle').addEventListener('click', toggleTop);
 $('reset').addEventListener('click', () => {
   if (state.phase !== 'aim') return;
   if (state.scenario) applyScenario(state.scenario);
@@ -1770,9 +1853,10 @@ $('panelToggle').addEventListener('click', () => {
   const open = $('panel').classList.contains('collapsed');
   state.panelPinned = open;
   setPanel(open);
+  syncPlayBar();
   layout();
   drawTipPad(); // it has no size while hidden
-  if (state.view === 'persp' || state.view === 'top') frameView(state.view);
+  if (orbits()) frameView(state.view);
 });
 
 function setLines(l) {
@@ -1805,7 +1889,10 @@ function syncPlayBar() {
   const down = state.stance === 'down';
   const walking = state.stance === 'walking';
   const hold = settings.space === 'hold';
-  $('playBar').hidden = !on;
+  const top = state.view === 'top';
+  $('playBar').hidden = !on && !(top && $('panel').classList.contains('collapsed')); // the open panel holds the same things
+  $('stance').hidden = $('roam').hidden = $('bridge').hidden = !on;
+  document.body.classList.toggle('top', top);
   $('crouchBox').hidden = !on || walking || (down && body.beside); // upright beside a steep cue there is nothing to choose
   const span = down ? REACH : STEP;
   $('step').min = span.near;
@@ -1834,7 +1921,9 @@ function syncPlayBar() {
     b.setAttribute('aria-pressed', String(b.dataset.bridge === settings.bridge));
   });
   const place = !mayPlaceCue() ? '' : on && down ? 'Giữ yên trên bi cái: nhấc bi · ' : 'Ấn giữ bi cái: đặt bi · ';
-  $('hint').textContent = !on
+  $('hint').textContent = top
+    ? `${place}Kéo trên bàn hoặc A D: ngắm · Chuột phải: dời hình · Lăn chuột: phóng to · Space: bắn · 2: về chỗ ngắm`
+    : !on
     ? `${place}Kéo chuột trái hoặc A D: ngắm · Chuột phải: xoay camera · Lăn chuột: zoom · Space: bắn · L: trợ giúp · 1-5: góc nhìn`
     : walking
       ? `${place}Kéo: nhìn quanh · ${noKeys() ? 'Mũi tên' : 'W A S D'}: bước đi · Chạm vào bi: tới sau cú đánh đó${noKeys() ? '' : ' · C: cúi xuống'}`
@@ -1981,7 +2070,13 @@ addEventListener('keydown', (e) => {
     if (!code.startsWith('Key')) return;
     e.preventDefault();
   }
-  if (state.phase === 'replay') { if (['Space', 'Escape', 'KeyR'].includes(code) && !e.repeat) { e.preventDefault(); stopReplay(); } return; }
+  if (state.phase === 'replay') {
+    if (e.repeat) return;
+    if (['Space', 'Escape', 'KeyR'].includes(code)) { e.preventDefault(); stopReplay(); }
+    else if (code === 'KeyZ') retakeShot();
+    else if (code === 'Digit2') toggleReplayTop();
+    return;
+  }
   if (code === 'Space' && e.target.matches?.('#callGroup button')) return; // picks the ball or pocket instead of shooting
   if (code === 'Space') {
     e.preventDefault();
@@ -1993,6 +2088,8 @@ addEventListener('keydown', (e) => {
   else if (code === 'KeyC') { if (state.view === 'player') toggleStance(); else setView('cue'); }
   else if (code === 'KeyB') changeSetting('bridge', settings.bridge === 'open' ? 'closed' : 'open');
   else if (code === 'KeyR') { if (recorder.last()) startReplay(); else toast('Chưa có cú đánh nào để xem lại', 1800); }
+  else if (code === 'KeyZ') retakeShot();
+  else if (code === 'Digit2') toggleTop();
   else if (code === STROKE_KEY) {
     if (state.view !== 'player') return;
     if (state.stance !== 'down') changeStance('down');
@@ -2013,7 +2110,7 @@ addEventListener('keydown', (e) => {
   else if (code === 'KeyG') setShow('deg', !state.show.deg);
   else if (code === 'KeyM') setShow('cheek', !state.show.cheek);
   else if (code === 'KeyL' && !state.lesson) chooseAssist({ off: 'aim', aim: 'full', full: 'off' }[state.lines]);
-  else if (['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].includes(code)) setView(['persp', 'top', 'cue', 'fps', 'cheek'][Number(code.slice(5)) - 1]);
+  else if (['Digit1', 'Digit3', 'Digit4', 'Digit5'].includes(code)) setView({ 1: 'persp', 3: 'cue', 4: 'fps', 5: 'cheek' }[code.slice(5)]);
   else if ((code === 'KeyW' || code === 'KeyS') && typedKey(e) !== undefined && canStep()) stepBy(code === 'KeyS' ? 1 : -1, 0.1); // the input method lets go at once: one step per press
   else keys.add(code);
 });
@@ -2077,13 +2174,19 @@ function shotContext() {
         toast(ball === 8 ? 'Chưa gọi lỗ: bi 8 vào là thua. Đánh lại lần nữa để thủ.' : 'Chưa gọi bi và lỗ: bi vào cũng mất lượt. Đánh lại lần nữa để thủ.');
         return null;
       }
-    } else { toast(state.view === 'player' ? 'Đứng dậy và chạm vào lỗ muốn gọi trước khi đánh' : 'Hãy chọn lỗ để gọi trước khi đánh'); return null; }
+    } else { toast(state.view === 'player' ? 'Đứng dậy và chạm vào lỗ muốn gọi trước khi đánh' : 'Chạm vào lỗ muốn gọi trước khi đánh'); return null; }
   }
   return { call, pushOut };
 }
 
+const AIM_KEYS = ['tipSet', 'raise', 'elev', 'chalk', 'cue', 'breakPower', 'callPocket', 'callBall', 'safeWarned'];
+/** Right before a shot: the table, how the player meant to play it, and what the game knew. */
 function saveUndo() {
-  if (!state.game) state.undo = { balls: cloneBalls(state.balls), shot: { ...state.shot }, tipSet: state.tipSet, raise: state.raise, chalk: state.chalk };
+  state.undo = {
+    ...Object.fromEntries(AIM_KEYS.map((k) => [k, state[k]])),
+    balls: cloneBalls(state.balls), shot: { ...state.shot }, level: state.level && { ...state.level },
+    stance: state.stance === 'walking' ? 'standing' : state.stance, pushOut: $('pushOut').checked, game: state.game?.save(),
+  };
 }
 
 /** Fired by the button or the space bar: exactly the power on the slider, with the stroke played for the eye. */
@@ -2207,20 +2310,48 @@ function clearAids() {
   syncLessonButtons();
 }
 
-function undoShot() {
-  if (state.phase !== 'aim' || !state.undo || state.game) return;
-  state.balls = cloneBalls(state.undo.balls);
-  state.shot = { ...state.undo.shot };
-  state.tipSet = state.undo.tipSet;
-  state.raise = state.undo.raise;
-  state.level = null;
-  state.chalk = state.undo.chalk;
+/** The last shot is over and its result stands on the table: a graded lesson shot, or the end of a rack. */
+const settled = () => state.phase === 'modal' && !!(state.lesson || (state.game && (state.game.winner !== null || state.game.rackOver)));
+
+/** Everything back to where it was before the last shot, to play it again: balls, aim, and the game's score, turn and fouls. */
+async function retakeShot() {
+  if (state.phase === 'replay') stopReplay();
+  if (state.lesson) { retryLesson(); return; }
+  if (state.phase !== 'aim' && !settled()) return;
+  const g = state.game;
+  const u = state.undo;
+  if (!u) { toast('Chưa có cú đánh nào để đánh lại', 1800); return; }
+  endDrag();
+  // It takes something away from one of two people at the table: neither should do it by a slip of the finger.
+  if (g && !g.solo && !await ask('Đánh lại cú vừa rồi?', 'Bi, lượt, lỗi và bi đã ăn trở về như trước cú đánh.', 'Đánh lại', 'Không')) return;
+  state.balls = cloneBalls(u.balls);
+  state.shot = { ...u.shot };
+  for (const k of AIM_KEYS) state[k] = u[k];
+  state.level = u.level;
   state.undo = null;
+  $('pushOut').checked = u.pushOut;
+  if (g) {
+    g.restore(u.game);
+    if ('retaken' in g) g.retaken = true;
+    $('winner').hidden = true;
+  }
+  state.phase = 'aim';
+  state.stance = u.stance;
+  state.pitch = 0;
+  applyClothSpeed();
   syncZone();
   $('shotCard').hidden = true;
+  if (state.view === 'player') {
+    body.walkFrom(poseOf(camera), reducedMotion.matches);
+    if (reducedMotion.matches) fadeIn();
+  }
+  applyCueGhost();
   syncMeshes();
   syncUI();
+  syncPlayBar();
+  refreshMatchUI();
   state.dirty = true;
+  toast(!g ? 'Bi đã về chỗ cũ, đánh lại nhé' : g.solo === 'qskills' ? 'Bi và điểm đã về như trước. Có đánh lại nên tổng điểm lần này không được lưu.' : `Đánh lại: lượt của ${g.players[g.current].name}`);
 }
 
 function buildReport(events) {
@@ -2289,7 +2420,7 @@ async function finishShot() {
   else toast(res.message);
 
   if (g.rackOver) {
-    if (g.solo === 'qskills' && g.winner !== null) saveScore(g.total);
+    if (g.solo === 'qskills' && g.winner !== null && !g.retaken) saveScore(g.total);
     $('winnerText').textContent = g.rackOver.title;
     $('winnerNote').textContent = g.rackOver.text;
     $('winnerBtn').textContent = g.winner !== null ? 'Ván mới' : 'Tiếp tục';
@@ -2297,7 +2428,13 @@ async function finishShot() {
     refreshMatchUI();
     return;
   }
-  if (res.rerack) { dealSolo(); return; }
+  if (res.rerack) {
+    const { undo } = state;
+    dealSolo();
+    state.undo = undo; // the break itself may still be taken again
+    showShotCard();
+    return;
+  }
   if (g.winner !== null) {
     $('winnerNote').textContent = '';
     $('winnerBtn').textContent = 'Ván mới';
@@ -2345,7 +2482,7 @@ function resumeAim() {
     if (next !== null) setAngle(next);
     body.walkFrom(poseOf(camera), reducedMotion.matches);
     if (reducedMotion.matches) fadeIn();
-  }
+  } else if (state.stance === 'down') state.stance = 'standing'; // whoever comes back from another view is not still bent over the old shot
   syncPlayBar();
   syncMeshes();
   refreshMatchUI();
@@ -2371,6 +2508,9 @@ function showShotCard() {
   const down = state.events.filter((e) => e.type === 'pocket').map((e) => (e.id === 0 ? 'bi cái rơi lỗ' : `bi ${e.id} vào lỗ`));
   $('shotText').textContent = [...parts, ...down.slice(0, 4)].join(' · ');
   $('replay').textContent = 'Xem lại';
+  $('replay').hidden = !recorder.last();
+  $('replayTop').hidden = true;
+  $('retake').hidden = !!state.lesson; // "Thử lại" on the lesson's card does it
   $('shotCard').hidden = false;
 }
 
@@ -2379,24 +2519,44 @@ const REPLAY_RATE = 0.5;
 const REPLAY_HOLD = 1; // s on the final position
 function startReplay() {
   const record = recorder.last();
-  const settled = state.phase === 'modal' && (state.lesson || (state.game && (state.game.winner !== null || state.game.rackOver)));
-  if (!record || (state.phase !== 'aim' && !settled)) return;
-  const cam = replayCamera(record, camera.aspect);
-  state.replay = { play: createPlayback(record), cam, hold: 0, back: state.phase, saved: { pos: camera.position.clone(), look: controls.target.clone(), fov: camera.fov } };
+  if (!record || (state.phase !== 'aim' && !settled())) return;
+  endDrag();
+  state.replay = {
+    play: createPlayback(record), record, hold: 0, back: state.phase, top: state.replayTop ?? state.view === 'top', resized: false,
+    saved: { pos: camera.position.clone(), look: controls.target.clone(), fov: camera.fov, turned: state.turned },
+  };
   state.phase = 'replay';
   $('shotText').textContent = 'Đang xem lại, chậm ½';
   $('replay').textContent = 'Dừng xem lại';
+  $('replayTop').hidden = false;
+  $('retake').hidden = !!state.lesson;
+  $('shotCard').hidden = false;
   disposeGroup(overlay);
   callRing.visible = false;
   controls.enabled = false;
-  camera.fov = cam.fov;
-  camera.updateProjectionMatrix();
-  camera.position.set(cam.pos.x, cam.pos.z, -cam.pos.y);
-  camera.lookAt(cam.look.x, cam.look.z, -cam.look.y);
-  if (reducedMotion.matches) fadeIn();
-  audio.strike(record.shot.speed, { miscue: !!record.shot.miscue });
   syncPlayBar();
   syncLessonButtons();
+  placeReplayCamera();
+  if (reducedMotion.matches) fadeIn();
+  audio.strike(record.shot.speed, { miscue: !!record.shot.miscue });
+}
+
+/** Where a replay is watched from: beside the table, close to the shot, or from above with the whole table in sight. */
+function placeReplayCamera() {
+  const { top, record } = state.replay;
+  $('replayTop').textContent = top ? 'Nhìn cạnh bàn' : 'Nhìn từ trên';
+  const cam = top ? { fov: 42 } : replayCamera(record, camera.aspect);
+  camera.fov = cam.fov;
+  layout();
+  if (top) { frameView('top'); return; }
+  camera.position.set(cam.pos.x, cam.pos.z, -cam.pos.y);
+  camera.lookAt(cam.look.x, cam.look.z, -cam.look.y);
+}
+
+function toggleReplayTop() {
+  if (!state.replay) return;
+  state.replayTop = state.replay.top = !state.replay.top;
+  placeReplayCamera();
 }
 
 function runReplay(dt) {
@@ -2419,16 +2579,20 @@ function endReplay() {
   controls.target.copy(saved.look);
   camera.fov = saved.fov;
   camera.updateProjectionMatrix();
-  controls.enabled = state.view === 'persp' || state.view === 'top';
+  controls.enabled = orbits();
+  turnNames(saved.turned);
 }
 
 function stopReplay() {
+  const { resized } = state.replay;
   endReplay();
   syncMeshes();
   showShotCard();
   applyClothSpeed(); // the settings stay within reach during a replay; a new cloth takes the old shot and its card away
   syncPlayBar();
   syncLessonButtons();
+  layout();
+  if (resized && orbits()) frameView(state.view); // the phone was turned meanwhile
   state.dirty = true;
 }
 
@@ -2720,6 +2884,7 @@ function moveCamera(dt) {
   } else {
     if (away) camera.position.sub(controls.target).multiplyScalar(1 + away * dt * 0.8).add(controls.target); // update() keeps it within reach
     controls.update();
+    if (state.view === 'top') keepTableInSight();
   }
 }
 
@@ -2769,4 +2934,4 @@ else if (!query.has('nomenu') && !query.has('embed')) $('menu').showModal();
 if (!query.has('s') && !query.has('lesson')) setView('player');
 
 // Test / debugging hook.
-window.__billiards = { frame, bend, startCharge, releaseCharge, cancelCharge, keys, settings, changeSetting, changeStance, startReplay, stopReplay, body, recorder, audio, applyTier, renderer, scene, applyScenario, retryLesson, playDemo, shareTable, setShow, applyThickness, applyPocket, cheekAt, setCheek, state, setPreset, startMatch, startSolo, takeCue, shoot, setTip, setView, setLines, camera, controls, POCKETS, RACK_KINDS, groupOf };
+window.__billiards = { frame, bend, startCharge, releaseCharge, cancelCharge, keys, settings, changeSetting, changeStance, startReplay, stopReplay, retakeShot, toggleTop, toggleReplayTop, body, recorder, audio, applyTier, renderer, scene, applyScenario, retryLesson, playDemo, shareTable, setShow, applyThickness, applyPocket, cheekAt, setCheek, state, setPreset, startMatch, startSolo, takeCue, shoot, setTip, setView, setLines, camera, controls, POCKETS, RACK_KINDS, groupOf };

@@ -1,8 +1,9 @@
 // Games for one player, scored so that progress can be seen: a race against the ghost, and the Q-Skills test.
 // Pure logic with the same face as a match in rules.js (legalFirst, needsCall, endShot...), plus
 //   rows()      what the two halves of the scoreboard show: [{ name, line, pots }]
+//   save(), restore(memory)   as in rules.js, for a shot that is played again
 //   rackOver    { title, text } once the rack is finished; nextRack() then goes on, unless `winner` is set
-import { createGame, KINDS } from './rules.js';
+import { createGame, memoryOf, KINDS } from './rules.js';
 import { browserStorage } from './site/progress.js';
 
 export const RACES = [3, 5, 7];
@@ -56,6 +57,12 @@ export function createGhost({ kind, race = 5, zone = 'kitchen' }) {
   };
 
   g.nextRack = deal;
+  g.save = () => ({ score: [...score], winner: g.winner, rackOver: g.rackOver, rack: rack.save() });
+  g.restore = (memory) => {
+    score.splice(0, 2, ...memory.score);
+    Object.assign(g, { winner: memory.winner, rackOver: memory.rackOver });
+    rack.restore(memory.rack);
+  };
   return g;
 }
 
@@ -69,10 +76,11 @@ export const bandOf = (points) => BANDS.find(([top]) => points <= top)[1];
  * Q-Skills, Allen Hopkins' test: ten innings with fifteen balls, 200 points at most. After an open break any ball may
  * be called, for one point; the last five go in rotation for two. A miss ends the inning.
  * @param best highest total so far, or null
+ * `retaken` is set by the caller once a shot has been played again: the total then says nothing and is not kept.
  */
 export function createQSkills({ best = null } = {}) {
   const g = {
-    solo: 'qskills', kind: 'q', maxBall: 15, current: 0, winner: null, rackOver: null,
+    solo: 'qskills', kind: 'q', maxBall: 15, current: 0, winner: null, rackOver: null, retaken: false,
     players: [{ name: 'Bạn', group: null, pocketed: [], fouls: 0 }],
     inning: 1, points: 0, total: 0, onTable: new Set(), fresh: false,
   };
@@ -113,10 +121,10 @@ export function createQSkills({ best = null } = {}) {
   function endInning(why) {
     g.total += g.points;
     const last = g.inning === INNINGS;
-    const record = last && (best === null || g.total > best);
+    const record = last && !g.retaken && (best === null || g.total > best);
     g.rackOver = {
       title: last ? `${g.total} điểm: ${bandOf(g.total)}` : `Lượt ${g.inning}: ${g.points} điểm`,
-      text: last ? `${why} ${record ? 'Điểm cao nhất của bạn.' : `Cao nhất: ${best}.`}` : `${why} Tổng ${g.total} điểm.`,
+      text: last ? `${why} ${g.retaken ? 'Có đánh lại nên không lưu điểm.' : record ? 'Điểm cao nhất của bạn.' : `Cao nhất: ${best}.`}` : `${why} Tổng ${g.total} điểm.`,
     };
     if (last) g.winner = 0;
     else g.inning++;
@@ -169,6 +177,8 @@ export function createQSkills({ best = null } = {}) {
   };
 
   g.nextRack = deal;
+  g.save = () => memoryOf(g);
+  g.restore = (memory) => { Object.assign(g, structuredClone(memory)); };
   return g;
 }
 
