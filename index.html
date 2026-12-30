@@ -10,9 +10,12 @@
       if (q.has('lesson') || q.has('s')) location.replace('/gia-lap/' + location.search + location.hash);
     })();
   </script>
-  <link rel="icon" href="data:,">
+  <meta name="theme-color" content="#0e1116">
+  <link rel="icon" href="/assets/icon/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/icon/icon-180.png">
+  <link rel="manifest" href="/assets/icon/app.json">
   <title>Bida 3D Pro · Học bida lỗ bằng bàn tập 3D</title>
-  <meta name="description" content="Bài tập bida lỗ có chấm điểm trên bàn 3D: ngắm, đứng bi, trô, cule, áp phê, điều bi, phá bi. Kèm giả lập chơi 8, 9, 10 bi.">
+  <meta name="description" content="Bài tập bida lỗ có chấm điểm trên bàn 3D: ngắm, đứng bi, trô, cule, áp phê, điều bi, phá bi. Chơi hai người 8, 9, 10 bi theo luật WPA.">
   <link rel="stylesheet" href="/css/tokens.css">
   <link rel="stylesheet" href="/css/site.css">
 </head>
@@ -24,7 +27,7 @@
       <a class="brand" href="/">Bida 3D<span>Pro</span></a>
       <nav class="site-nav" aria-label="Điều hướng chính">
         <a href="/#bai-hoc">Bài học</a>
-        <a href="/gia-lap/">Giả lập</a>
+        <a href="/gia-lap/">Chơi</a>
       </nav>
     </div>
   </header>
@@ -37,27 +40,12 @@
         <p class="lead">Mỗi bài là một thế bi và một mục tiêu. Bạn tự ngắm, tự đánh, bàn tập cho biết đạt hay chưa và vì sao. Chưa ra thì xem cú mẫu rồi thử lại.</p>
         <div class="actions">
           <a class="btn primary" id="startBtn" href="/bai-hoc/?id=thang-co-ban">Bắt đầu bài đầu tiên</a>
-          <a class="btn" href="/gia-lap/">Mở giả lập</a>
+          <a class="btn" href="/gia-lap/">Vào bàn chơi</a>
         </div>
         <p class="progress-line" id="progressLine" hidden></p>
       </div>
-      <figure class="diagram" aria-hidden="true">
-        <svg viewBox="0 0 420 230" role="presentation" focusable="false">
-          <rect class="d-rail" width="420" height="230" rx="14"/>
-          <rect class="d-felt" x="16" y="16" width="388" height="198" rx="6"/>
-          <g class="d-hole">
-            <circle cx="20" cy="20" r="11"/><circle cx="210" cy="15" r="9"/><circle cx="400" cy="20" r="11"/>
-            <circle cx="20" cy="210" r="11"/><circle cx="210" cy="215" r="9"/><circle cx="400" cy="210" r="11"/>
-          </g>
-          <circle class="d-target" cx="400" cy="20" r="15"/>
-          <line class="d-aim" x1="118" y1="170" x2="279" y2="89"/>
-          <line class="d-pot" x1="290" y1="78" x2="392" y2="27"/>
-          <path class="d-cuepath" d="M279 89 L330 150"/>
-          <circle class="d-ghost" cx="279" cy="89" r="8"/>
-          <circle class="d-cue" cx="118" cy="170" r="8"/>
-          <circle class="d-object" cx="290" cy="78" r="8"/>
-          <circle class="d-zone" cx="330" cy="150" r="20"/>
-        </svg>
+      <figure class="shot">
+        <a href="/gia-lap/"><img src="/assets/img/ban-choi.jpg" width="1200" height="750" alt="Đứng ngắm trên bàn 9 bi trong game"></a>
       </figure>
     </section>
 
@@ -78,8 +66,8 @@
 
     <section class="block" id="gia-lap" aria-labelledby="simTitle">
       <div class="block-head">
-        <h2 id="simTitle">Giả lập</h2>
-        <span class="note">Chơi tự do, không chấm điểm</span>
+        <h2 id="simTitle">Chơi</h2>
+        <span class="note">Chơi hai người hoặc tập tự do</span>
       </div>
       <ul class="rows">
         <li><a class="row" href="/gia-lap/?nomenu">

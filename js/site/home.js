@@ -89,7 +89,7 @@ function renderError(message) {
   const retry = el('button', 'btn', 'Thử lại');
   retry.type = 'button';
   retry.addEventListener('click', boot);
-  box.append(el('p', '', `${message}. Giả lập vẫn dùng được.`), retry);
+  box.append(el('p', '', `${message}. Bàn chơi vẫn dùng được.`), retry);
   root.replaceChildren(box);
 }
 

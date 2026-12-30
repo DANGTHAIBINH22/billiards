@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="cloth" cx=".4" cy=".3" r=".9"><stop offset="0" stop-color="#2f86c4"/><stop offset="1" stop-color="#0c3d66"/></radialGradient>
+    <radialGradient id="shade" cx=".36" cy=".3" r=".78"><stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset=".35" stop-color="#fff" stop-opacity="0"/><stop offset=".7" stop-color="#000" stop-opacity=".12"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></radialGradient>
+    <clipPath id="ball"><circle cx="256" cy="248" r="150"/></clipPath>
+  </defs>
+  <rect width="512" height="512" fill="url(#cloth)"/>
+  <ellipse cx="282" cy="386" rx="150" ry="40" fill="#000" opacity=".32"/>
+  <g clip-path="url(#ball)">
+    <rect x="96" y="88" width="320" height="320" fill="#f7f3e8"/>
+    <path d="M90 190Q256 120 422 190V318Q256 388 90 318Z" fill="#f2b632"/>
+    <circle cx="256" cy="252" r="62" fill="#f7f3e8"/>
+    <path d="M262 212a28 28 0 1 0 14 46c-3 20-14 32-34 36l5 14c32-6 48-30 48-62 0-22-13-34-33-34zm-2 15a14 14 0 1 1 0 28 14 14 0 0 1 0-28z" fill="#14181f"/>
+    <circle cx="256" cy="248" r="151" fill="url(#shade)"/>
+  </g>
+</svg>

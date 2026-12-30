@@ -53,18 +53,9 @@ h2 { font-size: var(--text-lg); line-height: var(--leading-tight); margin: 0 0 v
 .intro { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); gap: var(--space-7); align-items: center; padding: var(--space-8) 0 var(--space-7); }
 .progress-line { margin: var(--space-4) 0 0; color: var(--muted); font-size: var(--text-sm); }
 .progress-line b { color: var(--ok); }
-.diagram { margin: 0; }
-.diagram svg { display: block; width: 100%; height: auto; border-radius: var(--radius); box-shadow: var(--shadow-2); }
-.d-rail { fill: var(--surface); }
-.d-felt { fill: var(--felt); }
-.d-hole { fill: var(--bg); }
-.d-target { fill: none; stroke: var(--accent); stroke-width: 2.5; }
-.d-aim { stroke: var(--text); stroke-width: 2; }
-.d-pot { stroke: var(--accent); stroke-width: 2.5; }
-.d-cuepath, .d-zone { fill: none; stroke: var(--cue); stroke-width: 1.8; stroke-dasharray: 5 5; }
-.d-ghost { fill: none; stroke: var(--text); stroke-width: 1.5; opacity: 0.7; }
-.d-cue { fill: var(--text); }
-.d-object { fill: var(--accent); }
+.shot { margin: 0; }
+.shot a { display: block; }
+.shot img { display: block; width: 100%; height: auto; border-radius: var(--radius); box-shadow: var(--shadow-2); }
 
 /* Home: catalogue */
 .block { padding: var(--space-6) 0 var(--space-7); border-top: 1px solid var(--line); }
@@ -134,7 +125,7 @@ main { flex: 1 0 auto; width: 100%; }
   .wrap { padding: 0 var(--space-4); }
   h1 { font-size: var(--text-xl); }
   .intro { grid-template-columns: 1fr; gap: var(--space-5); padding: var(--space-6) 0 var(--space-5); }
-  .diagram { display: none; } /* decorative; the lesson list comes first on a phone */
+  .shot { order: -1; }
   .actions .btn { flex: 1 1 100%; }
   .row { grid-template-columns: 28px minmax(0, 1fr) auto; gap: var(--space-3); }
   .row-status span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } /* icon only; text stays for screen readers */

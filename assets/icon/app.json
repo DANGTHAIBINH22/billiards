@@ -1,0 +1,17 @@
+{
+  "name": "Bida 3D Pro",
+  "short_name": "Bida 3D",
+  "description": "Chơi và tập bida lỗ trên bàn 3D: 8, 9, 10 bi, bài học có chấm điểm.",
+  "lang": "vi",
+  "start_url": "/gia-lap/",
+  "scope": "/",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "background_color": "#0e1116",
+  "theme_color": "#0e1116",
+  "icons": [
+    { "src": "/assets/icon/icon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "/assets/icon/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/assets/icon/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
