@@ -199,6 +199,7 @@
     <div class="group" id="pushGroup" hidden>
       <label class="check"><input id="pushOut" type="checkbox"> Push-out (9 và 10 bi, cú sau phá)</label>
     </div>
+    <button id="stalemate" hidden>Ván bế tắc: xếp lại</button>
 
     <div class="actions">
       <button id="shoot" class="primary">Bắn (Space)</button>
@@ -398,15 +399,28 @@
       </fieldset>
       <fieldset id="rack9" hidden>
         <legend>Khuôn 9 bi</legend>
-        <label><input type="radio" name="rack9" value="9low"> Xếp thấp (bi 1 trên chấm cuối bàn)</label>
-        <label><input type="radio" name="rack9" value="9high" checked> Xếp cao (bi 9 trên chấm cuối bàn, phá trong break box)</label>
-        <label id="threeBall"><input type="checkbox" name="threeBall" checked> Luật ba bi: phá phải có ít nhất 3 bi vào lỗ hoặc qua vạch đầu bàn</label>
+        <label><input type="radio" name="rack9" value="9high" checked> Xếp cao: bi 9 trên chấm cuối bàn (luật WPA hiện nay)</label>
+        <label><input type="radio" name="rack9" value="9low"> Xếp thấp: bi 1 trên chấm cuối bàn (kiểu cũ)</label>
+        <label id="threeBall"><input type="checkbox" name="threeBall" checked> Luật ba bi (WPA): phá phải có ít nhất 3 bi vào lỗ hoặc qua vạch đầu bàn</label>
+        <label id="box"><input type="checkbox" name="box" checked> Phá trong break box (World Nineball Tour; WPA không bắt buộc)</label>
       </fieldset>
       <fieldset id="race" hidden>
-        <legend>Chạm</legend>
-        <label><input type="radio" name="race" value="3"> 3 ván</label>
-        <label><input type="radio" name="race" value="5" checked> 5 ván</label>
-        <label><input type="radio" name="race" value="7"> 7 ván</label>
+        <legend>Chạm mấy ván</legend>
+        <div class="radioRow">
+          <label><input type="radio" name="race" value="1"> 1</label>
+          <label><input type="radio" name="race" value="3"> 3</label>
+          <label><input type="radio" name="race" value="5" checked> 5</label>
+          <label><input type="radio" name="race" value="7"> 7</label>
+          <label><input type="radio" name="race" value="9"> 9</label>
+        </div>
+      </fieldset>
+      <fieldset id="opener" hidden>
+        <legend>Phá ván đầu, sau đó thay phiên</legend>
+        <div class="radioRow">
+          <label><input type="radio" name="opener" value="0" checked> Người 1</label>
+          <label><input type="radio" name="opener" value="1"> Người 2</label>
+          <label><input type="radio" name="opener" value="draw"> Bốc thăm</label>
+        </div>
       </fieldset>
       <div class="names" id="names" hidden>
         <input name="p0" placeholder="Tên người chơi 1" maxlength="18" value="Người chơi 1">

@@ -7,8 +7,8 @@ import { buildRoom } from './env.js';
 import { makeBallMesh, syncBall, setBallQuality, BALL_COLORS } from './balls.js';
 import { BREAK_LOOK, makeCue, makeJumpCue } from './cue.js';
 import { ribbon, flightLine, arcPoints, disposeGroup } from './draw.js';
-import { buildRack, spotPosition, breakZone, inZone, nearestFree, rackKindOf, BREAK_BOX_Y, HEAD_STRING_X, HEAD_SPOT, RACK_KINDS } from './racks.js';
-import { createGame, groupOf, KINDS, struckTwice, touchingCue } from './rules.js';
+import { buildRack, spotPosition, spotOnRequest, breakZone, inZone, nearestFree, rackKindOf, BREAK_BOX_Y, BREAK_SPOT, HEAD_STRING_X, HEAD_SPOT, RACK_KINDS } from './racks.js';
+import { createGame, frozenToRail, groupOf, KINDS, readShot, rotationBall, struckTwice, touchingCue, watchShot } from './rules.js';
 import { TIP_LIMIT, TIP_MAX, LESSON_ID, RAISE, validateScenario, decodeScenario, encodeScenario, scenarioFromState, shotToState } from './scenario.js';
 import { raiseStep, shiftTip } from './player/cue-pose.js';
 import { POCKET_NAMES, evaluateGoal } from './lesson.js';
@@ -74,7 +74,7 @@ const state = {
   aimPocket: null, // { idx, angle } while the angle still comes from the pocket button
   cheekCam: { dist: 0.85, h: 0.1, ghostCue: true }, // eye on the aim line behind the cue ball
   events: [],
-  past: new Set(), // object balls that have been beyond the head string in this shot
+  watch: null, // follows the balls through a shot for the rules, see watchShot
   simT: 0,
   shotCtx: null,
   breakOffered: false,
@@ -215,6 +215,12 @@ const callRing = new THREE.Mesh(new THREE.RingGeometry(0.05, 0.065, 40), new THR
 callRing.rotation.x = -Math.PI / 2;
 callRing.visible = false;
 scene.add(callRing);
+
+// Around the ball that has to be hit first, where the numbers decide it: in sight from any view.
+const targetRing = new THREE.Mesh(new THREE.RingGeometry(R * 1.4, R * 1.75, 48), new THREE.MeshBasicMaterial({ color: '#f2c14e', transparent: true, opacity: 0.85, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
+targetRing.rotation.x = -Math.PI / 2;
+targetRing.visible = false;
+scene.add(targetRing);
 
 // Lesson targets (pocket to aim for, zone where the cue ball must stop). Unlike `overlay` they stay during the shot.
 const goalMarks = new THREE.Group();
@@ -432,7 +438,7 @@ function place(id, x, y) {
 function placeRack(kind, seed) {
   newBalls();
   for (const b of buildRack(kind, seed)) place(b.id, b.x, b.y);
-  place(0, HEAD_SPOT.x, 0);
+  place(0, BREAK_SPOT.x, 0);
 }
 
 function setPreset(name, seed = (Math.random() * 1e9) | 0) {
@@ -469,13 +475,14 @@ function setPreset(name, seed = (Math.random() * 1e9) | 0) {
   afterSetup();
 }
 
+const ON_LINE = 0.002; // m: free play goes on taking a ball right on the head string, as lessons and links sent around have it
 /** In free play the balls themselves say where the cue ball may go: as long as a full rack stands, a break is still to come. */
 function syncZone() {
   const kind = state.game || state.lesson ? null : rackKindOf(state.balls);
   const zone = kind && breakZone(kind);
   state.practice.zone = zone;
   const c = state.balls[0];
-  if (!zone || !c.active || inZone(zone, c.x, c.y)) return;
+  if (!zone || !c.active || inZone(zone, c.x, c.y, ON_LINE)) return;
   Object.assign(c, nearestFree(zone, c.x, c.y, state.balls.filter((b) => b.active && b.id !== 0)) ?? {});
   toast(`Khung bi còn nguyên: bi cái được đặt lại ${PLACE_TEXT[zone]}`);
 }
@@ -509,20 +516,20 @@ function afterSetup() {
 }
 
 /** A game for one: `mode` is 'ghost' or 'qskills'. */
-function startSolo({ mode, kind, rack9 = '9high', race = 5 }) {
+function startSolo({ mode, kind, rack9 = '9high', race = 5, box = true }) {
   if (!allowed('solo')) return;
   leaveScenario();
   const k = Number(kind);
   state.matchRack = mode === 'qskills' || k === 8 ? '15' : k === 9 ? rack9 : '10';
   state.game = mode === 'qskills'
     ? createQSkills({ best: Math.max(...loadScores(), -Infinity) > -Infinity ? Math.max(...loadScores()) : null })
-    : createGhost({ kind: k, race: Number(race), zone: breakZone(state.matchRack) });
+    : createGhost({ kind: k, race: Number(race), zone: box ? breakZone(state.matchRack) : 'kitchen', threeBall: state.matchRack === '9high' });
   setLines('off');
   document.body.classList.add('match');
-  dealSolo();
+  dealRack();
 }
 
-function dealSolo() {
+function dealRack() {
   placeRack(state.matchRack, (Math.random() * 1e9) | 0);
   state.shot = { angle: 0, power: 85, a: 0, b: 0 };
   state.tipSet = false;
@@ -537,26 +544,19 @@ function dealSolo() {
   afterSetup();
 }
 
-function startMatch({ kind, rack9 = '9high', names, threeBall = true }) {
+/** @param opener who breaks first  @param box break from the break box where the rack has one */
+function startMatch({ kind, rack9 = '9high', names, threeBall = true, race = 1, opener = 0, box = true }) {
   if (!allowed('match')) return;
   const k = Number(kind);
   leaveScenario();
   state.matchRack = k === 8 ? '15' : k === 9 ? rack9 : '10';
-  state.game = createGame({ kind: k, players: names, zone: breakZone(state.matchRack), threeBall: threeBall && state.matchRack === '9high' });
-  placeRack(state.matchRack, (Math.random() * 1e9) | 0);
-  state.shot = { angle: 0, power: 85, a: 0, b: 0 };
-  state.tipSet = false;
-  state.cue = 'play';
-  state.raise = 0;
-  state.level = null;
-  state.callPocket = null;
-  state.callBall = null;
-  state.safeWarned = false;
-  state.undo = null;
+  state.game = createGame({
+    kind: k, players: names, race: Number(race), opener,
+    zone: box ? breakZone(state.matchRack) : 'kitchen', threeBall: threeBall && state.matchRack === '9high',
+  });
   setLines('off'); // a match is played like a real one unless the players ask for help
   document.body.classList.add('match');
-  toast(state.game.message);
-  afterSetup();
+  dealRack();
 }
 
 // ---------- Scenarios (share links, lessons) ----------
@@ -1116,16 +1116,19 @@ function refreshMatchUI() {
   $('moveCue').hidden = !(g?.canMoveCue?.() && state.phase === 'aim');
   $('callGroup').hidden = !(g && g.needsCall() && state.phase === 'aim');
   $('pushGroup').hidden = !(g && g.canPushOut() && state.phase === 'aim');
+  $('stalemate').hidden = !(g?.stalemate && !g.isBreak && state.phase === 'aim');
   if (!g) return;
   if (g.solo) { refreshSoloUI(g); return; }
   g.players.forEach((p, i) => {
     const el = $(`pl${i}`);
     el.classList.toggle('turn', g.current === i);
     el.querySelector('.nm').textContent = p.name;
-    el.querySelector('.grp').textContent = g.kind === 8 ? (p.group ? GROUP_LABEL[p.group] : 'Bàn mở') : KINDS[g.kind];
+    const what = g.kind === 8 ? (p.group ? GROUP_LABEL[p.group] : 'Bàn mở') : KINDS[g.kind];
+    el.querySelector('.grp').textContent = g.race > 1 ? `${g.score[i]} / ${g.race} · ${what}` : what;
     el.querySelector('.pots').innerHTML = p.pocketed.map(dot).join('');
     el.querySelector('.foul').textContent = g.kind !== 8 && p.fouls ? `Lỗi liên tiếp: ${p.fouls}/3` : '';
   });
+  if (g.ending && (g.rackOver || g.winner !== null)) { $('scoreMsg').textContent = g.ending.title; return; }
   const legal = g.legalFirst();
   const grp = g.players[g.current].group;
   const want = g.kind === 8
@@ -1351,6 +1354,17 @@ function aimAt(p) {
   state.dirty = true;
 }
 
+const targetBall = () => state.balls[rotationBall(state.game)];
+
+/** In 9- and 10-ball, turn cue and eyes to the lowest ball. The player goes on aiming from there. */
+function faceTarget() {
+  const t = targetBall();
+  if (!t?.active) return;
+  state.aimBall = t.id;
+  aimAt(t);
+  if (state.stance === 'walking') body.roam.face(t);
+}
+
 /** Where may the cue ball be dropped right now? */
 function cueZone() {
   return (state.game ? state.game.zone : state.practice.zone) ?? 'table';
@@ -1421,7 +1435,8 @@ function overCue(e) {
 
 /** Take hold of a ball. It keeps its place under the pointer, also while the player is still standing up. */
 function pickUp(id, e, rising = state.view === 'player' && body.walking) {
-  drag = { kind: 'ball', id, pointer: e.pointerId, at: { clientX: e.clientX, clientY: e.clientY }, off: null, rising };
+  const { x, y } = state.balls[id];
+  drag = { kind: 'ball', id, from: { x, y }, pointer: e.pointerId, at: { clientX: e.clientX, clientY: e.clientY }, off: null, rising };
   keepGrasp();
   el.style.cursor = 'grabbing';
 }
@@ -1449,8 +1464,10 @@ function dragBall(e) {
 /** Whatever the pointer was doing is over. */
 function endDrag() {
   if (drag?.kind === 'ball') {
+    const { id, from } = drag;
     el.style.cursor = '';
     syncZone();
+    if (id === 0 && Math.hypot(state.balls[0].x - from.x, state.balls[0].y - from.y) > 1e-6) faceTarget();
     if (state.view === 'player' && state.stance !== 'walking') body.walkFrom(poseOf(camera), reducedMotion.matches);
     state.dirty = true;
   }
@@ -1833,7 +1850,14 @@ $('menuBtn').addEventListener('click', () => $('menu').showModal());
 $('winnerBtn').addEventListener('click', () => {
   $('winner').hidden = true;
   const g = state.game;
-  if (g?.rackOver && g.winner === null) { g.nextRack(); dealSolo(); } else $('menu').showModal();
+  if (g?.rackOver && g.winner === null) { g.nextRack(); dealRack(); } else $('menu').showModal();
+});
+$('stalemate').addEventListener('click', async () => {
+  const g = state.game;
+  if (state.phase !== 'aim' || !g?.stalemate) return;
+  if (!await ask('Ván bế tắc?', 'Cả hai cùng đồng ý thì xếp lại bi, không tính ván này. Người phá ván này phá lại.', 'Xếp lại', 'Chơi tiếp')) return;
+  g.stalemate();
+  dealRack();
 });
 $('moveCue').addEventListener('click', () => {
   if (state.phase !== 'aim') return;
@@ -1947,6 +1971,8 @@ function hardPlace() {
   if (hitsTwice()) return 'Hai bi quá sát: lực này sẽ chạm bi cái hai lần (lỗi). Đánh nhẹ hơn hoặc cắt mỏng hơn';
   const frozen = touchingCue(state.balls);
   if (frozen.length) return `Bi cái dính bi ${frozen.join(', ')}: đánh thẳng vào bi này không tính chạm hai lần`;
+  const stuck = state.game ? frozenToRail(state.balls).filter((id) => state.game.legalFirst().includes(id)) : [];
+  if (stuck.length) return `Bi ${stuck.join(', ')} dính băng: ép vào lại băng đó chưa tính là chạm băng`;
   if (!state.hand || state.jump) return null;
   if (state.raise && Math.round(body.elevation * DEG) >= 30) return masseHint();
   if (!body.bridge) return 'Thế này không kê được tay: thử hướng khác hoặc chạm cao hơn';
@@ -2136,7 +2162,8 @@ function syncMenu() {
   const ghost = f.get('mode') === 'ghost';
   $('ruleSet').hidden = !(match || ghost);
   $('names').hidden = !match;
-  $('race').hidden = !ghost;
+  $('race').hidden = !(match || ghost);
+  $('opener').hidden = !match;
   $('rack9').hidden = !((match || ghost) && f.get('kind') === '9');
   $('threeBall').hidden = !match;
   $('modeNote').textContent = { ghost: GHOST_NOTE, qskills: skillsNote() }[f.get('mode')] ?? '';
@@ -2147,9 +2174,9 @@ $('menu').addEventListener('close', () => {
   if ($('menu').returnValue !== 'start') return;
   const f = new FormData(menuForm);
   if (f.get('mode') === 'match') {
-    startMatch({ kind: f.get('kind'), rack9: f.get('rack9'), threeBall: f.has('threeBall'), names: [f.get('p0') || 'Người chơi 1', f.get('p1') || 'Người chơi 2'] });
+    startMatch({ kind: f.get('kind'), rack9: f.get('rack9'), threeBall: f.has('threeBall'), box: f.has('box'), race: f.get('race'), opener: f.get('opener') === 'draw' ? Math.floor(Math.random() * 2) : Number(f.get('opener')), names: [f.get('p0') || 'Người chơi 1', f.get('p1') || 'Người chơi 2'] });
   } else if (f.get('mode') !== 'practice') {
-    startSolo({ mode: f.get('mode'), kind: f.get('kind'), rack9: f.get('rack9'), race: f.get('race') });
+    startSolo({ mode: f.get('mode'), kind: f.get('kind'), rack9: f.get('rack9'), race: f.get('race'), box: f.has('box') });
   } else setPreset(['empty', 'custom'].includes(state.practice.preset) ? 'cut30' : state.practice.preset, state.practice.seed);
 });
 
@@ -2159,7 +2186,7 @@ function shotContext() {
   const g = state.game;
   const c = state.balls[0];
   if ((g && (g.winner !== null || g.rackOver)) || drag?.kind === 'ball') return null;
-  if ((g ? g.ballInHand : state.practice.zone) && !inZone(cueZone(), c.x, c.y)) { toast(`Bi cái phải nằm ${PLACE_TEXT[cueZone()]}`); return null; }
+  if ((g ? g.ballInHand : state.practice.zone) && !inZone(cueZone(), c.x, c.y, g ? undefined : ON_LINE)) { toast(`Bi cái phải nằm ${PLACE_TEXT[cueZone()]}`); return null; }
 
   const pushOut = !!(g && $('pushOut').checked && g.canPushOut());
   let call = null;
@@ -2280,7 +2307,7 @@ function contact(speed, byHand, follow, stray = 0) {
   if (slipped) toast('Trượt cơ! Đầu cơ chạm quá xa tâm bi');
   acc = 0;
   state.events = [];
-  state.past = new Set();
+  state.watch = watchShot(state.balls);
   state.simT = 0;
   state.swing = null;
   drag = null;
@@ -2306,6 +2333,7 @@ function clearAids() {
   $('cutLabel').hidden = true;
   $('callGroup').hidden = true;
   $('pushGroup').hidden = true;
+  $('stalemate').hidden = true;
   $('moveCue').hidden = true;
   syncLessonButtons();
 }
@@ -2354,29 +2382,7 @@ async function retakeShot() {
   toast(!g ? 'Bi đã về chỗ cũ, đánh lại nhé' : g.solo === 'qskills' ? 'Bi và điểm đã về như trước. Có đánh lại nên tổng điểm lần này không được lưu.' : `Đánh lại: lượt của ${g.players[g.current].name}`);
 }
 
-function buildReport(events) {
-  const first = events.find((e) => e.type === 'ball' && (e.a === 0 || e.b === 0));
-  const tFirst = first ? first.t : Infinity;
-  const railBalls = new Set();
-  for (const e of events) if (e.type === 'cushion' && e.id !== 0) railBalls.add(e.id);
-  const ctx = state.shotCtx || {};
-  // Where the ball lay when it was hit, unless the cue ball had been over the head string and back before that
-  const metAt = first && (first.a === 0 ? first.bx : first.ax);
-  const crossed = events.some((e) => e.type === 'cushion' && e.id === 0 && e.t < tFirst && e.x > HEAD_STRING_X);
-  return {
-    behindLine: !!first && metAt < HEAD_STRING_X && !crossed,
-    firstContact: first ? (first.a === 0 ? first.b : first.a) : null,
-    pocketed: events.filter((e) => e.type === 'pocket' && e.id !== 0).map((e) => ({ id: e.id, pocket: e.pocket })),
-    scratch: events.some((e) => e.type === 'pocket' && e.id === 0),
-    off: events.filter((e) => e.type === 'off').map((e) => e.id),
-    railAfterContact: events.some((e) => e.type === 'cushion' && e.t >= tFirst),
-    railCount: railBalls.size,
-    past: new Set([...state.past, ...events.filter((e) => e.type === 'pocket' && e.id !== 0).map((e) => e.id)]).size,
-    call: ctx.call || null,
-    pushOut: !!ctx.pushOut,
-    doubleHit: struckTwice(events, state.struck?.touching),
-  };
-}
+const buildReport = () => readShot(state.events, { legal: state.game?.legalFirst(), touching: state.struck?.touching, past: state.watch?.past, ...state.shotCtx });
 
 function respot(ids) {
   for (const id of ids) {
@@ -2389,6 +2395,19 @@ function placeCueAfterFoul(res) {
   const c = state.balls[0];
   place(0, HEAD_SPOT.x, 0);
   Object.assign(c, nearestFree(res.zone ?? 'table', HEAD_SPOT.x, 0, state.balls.filter((b) => b.active && b.id !== 0)) ?? {});
+}
+
+/** 8-ball after a foul on the break: the cue ball where it lies, or in hand behind the head string (WPA 4.3 g, h). */
+async function askPlace(g, res) {
+  if (await ask('Lỗi phá bi', `${res.foul.join(', ')}. ${g.players[g.current].name} chọn:`, 'Đánh từ thế này', 'Cầm bi, đặt sau vạch đầu')) g.playFromHere();
+  else placeCueAfterFoul(res);
+}
+
+/** Cue ball in hand behind the head string and nothing to hit beyond it: the shooter may have a ball spotted (WPA 1.6). */
+async function offerSpot(g) {
+  const id = g.ballInHand && g.zone === 'kitchen' && !g.isBreak ? spotOnRequest(state.balls, g.legalFirst()) : null;
+  if (id === null) return;
+  if (await ask('Bi đều nằm sau vạch đầu', `${g.players[g.current].name} được xin đặt bi ${id} lên chấm cuối bàn.`, `Đặt bi ${id} lên chấm`, 'Giữ nguyên')) respot([id]);
 }
 
 async function finishShot() {
@@ -2408,7 +2427,7 @@ async function finishShot() {
 
   state.phase = 'modal';
   $('callLine').hidden = true;
-  const res = g.endShot(buildReport(state.events));
+  const res = g.endShot(buildReport());
   if (res.respot?.length) respot(res.respot);
   if (!state.balls[0].active) placeCueAfterFoul(res);
   state.callPocket = null;
@@ -2416,7 +2435,7 @@ async function finishShot() {
   state.safeWarned = false;
   $('pushOut').checked = false;
   syncMeshes();
-  if (g.rackOver) $('toast').classList.remove('show'); // it talks about a rack that is over
+  if (g.rackOver || g.winner !== null) $('toast').classList.remove('show'); // it talks about a rack that is over
   else toast(res.message);
 
   if (g.rackOver) {
@@ -2430,29 +2449,28 @@ async function finishShot() {
   }
   if (res.rerack) {
     const { undo } = state;
-    dealSolo();
+    dealRack();
     state.undo = undo; // the break itself may still be taken again
     showShotCard();
     return;
   }
   if (g.winner !== null) {
-    $('winnerNote').textContent = '';
+    $('winnerNote').textContent = g.ending.text;
     $('winnerBtn').textContent = 'Ván mới';
-    $('winnerText').textContent = `${g.players[g.winner].name} thắng!`;
+    $('winnerText').textContent = g.ending.title;
     $('winner').hidden = false;
     refreshMatchUI();
     return;
   }
   if (res.rerackOffer || res.eightOffer) {
     const name = g.players[g.current].name;
-    const why = res.rerackOffer ? 'Chưa đủ 4 bi chạm băng và không có bi vào lỗ. ' : res.foul.length ? `Lỗi: ${res.foul.join(', ')}. ` : '';
+    const why = `${res.foul.length ? `Lỗi: ${res.foul.join(', ')}. ` : ''}${res.rerackOffer ? 'Chưa đủ 4 bi chạm băng và không có bi vào lỗ. ' : ''}`;
     const accept = await ask(res.rerackOffer ? 'Phá bi không hợp lệ' : 'Bi 8 vào lỗ khi phá', `${why}${name} chọn:`, res.rerackOffer ? 'Chơi tiếp thế bi này' : 'Đặt lại bi 8 và đánh tiếp', 'Xếp lại và phá lại');
     const self = !accept && res.rerackOffer ? await ask('Xếp lại', `${name} chọn người phá:`, 'Tôi phá', 'Người vừa phá') : true;
     if (g.resolveRerack(accept, self).rerack) placeRack(state.matchRack, (Math.random() * 1e9) | 0);
-  } else if (res.placeOffer) {
-    if (await ask('Lỗi phá bi', `${res.foul.join(', ')}. ${g.players[g.current].name} chọn:`, 'Đánh từ thế này', 'Cầm bi, đặt sau vạch đầu')) g.playFromHere();
-    else placeCueAfterFoul(res);
-  } else if (res.handBackOffer) {
+    else if (res.placeOffer) await askPlace(g, res);
+  } else if (res.placeOffer) await askPlace(g, res);
+  else if (res.handBackOffer) {
     g.resolveHandBack(await ask('Chưa đủ luật ba bi', `${g.message}`, 'Tôi đánh', 'Trả lượt cho người phá'));
     toast(g.message);
   } else if (res.wrongPocket) {
@@ -2461,6 +2479,7 @@ async function finishShot() {
     const take = await ask('Push-out', `${g.players[g.current].name}: chơi từ thế bi hiện tại hay trả lượt?`, 'Tôi đánh', 'Trả lượt cho đối thủ');
     g.resolvePushout(take);
   }
+  if (g.kind === 8) await offerSpot(g);
   resumeAim();
 }
 
@@ -2473,6 +2492,7 @@ function resumeAim() {
   if (state.stance === 'walking' && state.view === 'player') {
     const next = facing(state.balls, state.game?.legalFirst());
     if (next !== null) setAngle(next);
+    faceTarget();
   } else if (state.view === 'player') {
     // Stand up and walk round to the next shot, facing a ball that can be played.
     state.stance = 'standing';
@@ -2480,9 +2500,11 @@ function resumeAim() {
     state.away = STEP.usual;
     const next = facing(state.balls, state.game?.legalFirst());
     if (next !== null) setAngle(next);
+    faceTarget();
     body.walkFrom(poseOf(camera), reducedMotion.matches);
     if (reducedMotion.matches) fadeIn();
   } else if (state.stance === 'down') state.stance = 'standing'; // whoever comes back from another view is not still bent over the old shot
+  if (state.view !== 'player') faceTarget(); // the cue turns to it, whatever the picture shows
   syncPlayBar();
   syncMeshes();
   refreshMatchUI();
@@ -2498,7 +2520,7 @@ function strayText(stray) {
 /** What just happened, once the balls have stopped: also the only analysis there is without assistance. */
 function showShotCard() {
   const { speed, power, byHand, cut, thrown, stray, slipped } = state.struck;
-  const first = buildReport(state.events).firstContact;
+  const first = buildReport().firstContact;
   const parts = [`${byHand ? 'Lực tay' : 'Lực'} ${power}/100 (${speed.toFixed(1)} m/s)`];
   if (slipped) parts.push('trượt cơ');
   if (struckTwice(state.events, state.struck.touching)) parts.push('đầu cơ chạm bi cái hai lần (lỗi)');
@@ -2783,8 +2805,9 @@ function runSimulation(dt) {
   acc += dt * rate;
   let steps = 0;
   while (acc >= SIM_DT && steps < 80) {
+    const seen = state.events.length;
     stepWorld(state.balls, SIM_DT, state.events, state.simT);
-    if (state.game?.isBreak) for (const b of state.balls) if (b.active && b.id !== 0 && b.x < HEAD_STRING_X) state.past.add(b.id);
+    state.watch.step(state.balls, state.events.slice(seen));
     state.simT += SIM_DT;
     acc -= SIM_DT;
     steps++;
@@ -2909,6 +2932,9 @@ function frame(dt) {
   audio.setListener(camera.position.x, -camera.position.z, _dir.x, -_dir.z);
 
   const g = state.game;
+  const t = state.phase === 'aim' && !g?.isBreak && state.view !== 'cheek' && drag?.kind !== 'ball' ? targetBall() : null;
+  targetRing.visible = !!t?.active;
+  if (t) targetRing.position.set(t.x, 0.004, -t.y);
   showZone(state.phase === 'aim' && (!g || g.ballInHand) ? cueZone() : 'table');
   // The pendant lamp hangs between a high camera and the table: hide it then.
   const lampVisible = camera.position.y < room.lampY - 0.1;
@@ -2929,7 +2955,7 @@ const query = new URLSearchParams(location.search);
 // Inside a lesson page the page owns navigation; the simulator hides its own menu and home link.
 if (query.has('embed')) document.body.classList.add('embed');
 if (query.has('s') || query.has('lesson')) scenarioFromUrl(query).then((sc) => sc && applyScenario(sc));
-else if (Object.hasOwn(KINDS, query.get('match'))) startMatch({ kind: query.get('match'), names: ['Người chơi 1', 'Người chơi 2'] });
+else if (Object.hasOwn(KINDS, query.get('match'))) startMatch({ kind: query.get('match'), race: 5, names: ['Người chơi 1', 'Người chơi 2'] });
 else if (!query.has('nomenu') && !query.has('embed')) $('menu').showModal();
 if (!query.has('s') && !query.has('lesson')) setView('player');
 

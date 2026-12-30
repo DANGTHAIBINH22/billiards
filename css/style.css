@@ -256,7 +256,7 @@ body:has(#shotCard:not([hidden])) #hint { display: none; }
 body:has(#shotCard:not([hidden])) #toast { bottom: calc(82px + var(--bar-h, 0px)); }
 
 #settings { max-height: calc(100dvh - 32px); overflow-y: auto; }
-#settings .radioRow { display: flex; gap: 18px; }
+.radioRow { display: flex; flex-wrap: wrap; column-gap: 18px; }
 #settings label { min-height: 44px; }
 #settings fieldset { gap: 0; min-width: 0; }
 #settings button.primary { min-height: 44px; }

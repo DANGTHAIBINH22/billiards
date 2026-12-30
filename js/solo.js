@@ -6,19 +6,19 @@
 import { createGame, memoryOf, KINDS } from './rules.js';
 import { browserStorage } from './site/progress.js';
 
-export const RACES = [3, 5, 7];
 
 /**
  * The ghost never misses. The player breaks and takes ball in hand, whatever the break did; from there any miss or
  * foul gives the ghost the rack.
+ * @param threeBall a 9 that drops on a break short of three balls is spotted instead of winning, as in a match
  */
-export function createGhost({ kind, race = 5, zone = 'kitchen' }) {
+export function createGhost({ kind, race = 5, zone = 'kitchen', threeBall = false }) {
   const score = [0, 0];
   const g = { solo: 'ghost', race, score, winner: null, rackOver: null };
   let rack;
 
   const deal = () => {
-    rack = createGame({ kind, players: ['Bạn', 'Bóng ma'], zone });
+    rack = createGame({ kind, players: ['Bạn', 'Bóng ma'], zone, threeBall });
     g.rackOver = null;
   };
   deal();

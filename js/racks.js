@@ -13,18 +13,25 @@ const DIAMOND = 0.125; // m from the cushion nose to the diamonds (table.js)
  */
 export const BREAK_BOX_Y = ((TABLE.hy / 2) * (FOOT_SPOT.x - HEAD_STRING_X)) / (FOOT_SPOT.x + TABLE.hx + DIAMOND);
 
+const LINE = 0.001; // m: a ball whose centre is over the head string is not behind it (WPA 2.13, 3.10)
+/** Where the cue ball waits for a break: the head spot, just behind the line. */
+export const BREAK_SPOT = { x: HEAD_STRING_X - LINE, y: 0 };
+
 /** Where the cue ball may be put down: the limits for its centre. 'box' = break box, 'kitchen', or the whole table. */
 export function zoneLimits(zone) {
   const behind = zone === 'box' || zone === 'kitchen';
-  return { xmin: -TABLE.hx + R, xmax: behind ? HEAD_STRING_X : TABLE.hx - R, ymax: zone === 'box' ? BREAK_BOX_Y : TABLE.hy - R };
+  return { xmin: -TABLE.hx + R, xmax: behind ? HEAD_STRING_X - LINE : TABLE.hx - R, ymax: zone === 'box' ? BREAK_BOX_Y : TABLE.hy - R };
 }
 
-export function inZone(zone, x, y) {
+export function inZone(zone, x, y, slack = 1e-6) {
   const { xmin, xmax, ymax } = zoneLimits(zone);
-  return x >= xmin - 1e-6 && x <= xmax + 1e-6 && Math.abs(y) <= ymax + 1e-6;
+  return x >= xmin - slack && x <= xmax + slack && Math.abs(y) <= ymax + slack;
 }
 
-/** The high 9-ball rack is broken from the box, every other rack from anywhere behind the head string. */
+/**
+ * The high 9-ball rack is broken from the box, every other rack from anywhere behind the head string. The box belongs to
+ * the World Nineball Tour; the WPA lets every break start anywhere behind the line (5.3), so a match may leave it out.
+ */
 export const breakZone = (rack) => (rack === '9high' ? 'box' : 'kitchen');
 
 /**
@@ -93,7 +100,8 @@ function slots(rows, originX) {
 
 /**
  * @param kind '15' | '9low' | '9high' | '10'
- * 9low: apex ball on the foot spot (WPA standard). 9high: centre ball (9) on the foot spot.
+ * 9high: centre ball (9) on the foot spot (WPA 5.2). 9low: apex ball on the foot spot, as it was before.
+ * Only the balls the rules name have a place of their own, the others are random (WPA 4.2, 6.2, Regulations 15).
  * @returns [{id, x, y}] without the cue ball
  */
 export function buildRack(kind, seed = Date.now()) {
@@ -103,16 +111,15 @@ export function buildRack(kind, seed = Date.now()) {
 
   if (kind === '15') {
     sl = slots([1, 2, 3, 4, 5], FOOT_SPOT.x);
-    const solid = 2 + Math.floor(rand() * 6); // 2..7
+    const solid = 1 + Math.floor(rand() * 7); // 1..7
     const stripe = 9 + Math.floor(rand() * 7); // 9..15
     const corners = rand() < 0.5 ? [solid, stripe] : [stripe, solid];
     const rest = shuffle(
-      [2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15].filter((i) => i !== solid && i !== stripe),
+      [1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15].filter((i) => i !== solid && i !== stripe),
       rand
     );
     sl.forEach((s) => {
-      if (s.row === 0) ids.push(1);
-      else if (s.row === 2 && s.col === 1) ids.push(8);
+      if (s.row === 2 && s.col === 1) ids.push(8);
       else if (s.row === 4 && s.col === 0) ids.push(corners[0]);
       else if (s.row === 4 && s.col === 4) ids.push(corners[1]);
       else ids.push(rest.pop());
@@ -128,13 +135,10 @@ export function buildRack(kind, seed = Date.now()) {
     });
   } else if (kind === '10') {
     sl = slots([1, 2, 3, 4], FOOT_SPOT.x);
-    const corners = rand() < 0.5 ? [2, 3] : [3, 2];
-    const rest = shuffle([4, 5, 6, 7, 8, 9], rand);
+    const rest = shuffle([2, 3, 4, 5, 6, 7, 8, 9], rand);
     sl.forEach((s) => {
       if (s.row === 0) ids.push(1);
       else if (s.row === 2 && s.col === 1) ids.push(10);
-      else if (s.row === 3 && s.col === 0) ids.push(corners[0]);
-      else if (s.row === 3 && s.col === 3) ids.push(corners[1]);
       else ids.push(rest.pop());
     });
   } else {
@@ -145,16 +149,30 @@ export function buildRack(kind, seed = Date.now()) {
 
 export const HEAD_SPOT = { x: -TABLE.hx / 2, y: 0 };
 
-/** Nearest free position on/behind the foot spot for a re-spotted ball (WPA: as close behind as possible). */
+const APART = 0.001; // m: a spotted ball may touch object balls, but not the cue ball
+/**
+ * Where a ball is spotted (WPA 1.5): on the long string, on the foot spot or as close behind it as can be, touching the
+ * ball that is in the way. With no room down to the foot rail, as close in front of the spot as can be.
+ */
 export function spotPosition(occupied) {
-  const free = (x, y) => occupied.every((b) => Math.hypot(b.x - x, b.y - y) >= 2 * R);
-  for (let x = FOOT_SPOT.x; x <= TABLE.hx - R; x += 0.004) {
-    if (free(x, 0)) return { x, y: 0 };
-  }
-  for (let x = FOOT_SPOT.x; x >= -TABLE.hx + R; x -= 0.004) {
-    if (free(x, 0)) return { x, y: 0 };
-  }
-  return { x: FOOT_SPOT.x, y: 0 };
+  const reach = (b) => 2 * R + (b.id === 0 ? APART : 0);
+  const free = (x) => Math.abs(x) <= TABLE.hx - R && occupied.every((b) => Math.hypot(b.x - x, b.y) >= reach(b) - 1e-9);
+  const spots = [FOOT_SPOT.x, ...occupied.filter((b) => Math.abs(b.y) < reach(b)).flatMap((b) => {
+    const along = Math.sqrt(reach(b) ** 2 - b.y ** 2);
+    return [b.x - along, b.x + along];
+  })].filter(free);
+  const behind = spots.filter((x) => x >= FOOT_SPOT.x);
+  return { x: behind.length ? Math.min(...behind) : spots.length ? Math.max(...spots) : FOOT_SPOT.x, y: 0 };
+}
+
+/**
+ * With the cue ball in hand behind the head string and every ball that may be hit behind it too, the shooter may have
+ * the one nearest the line spotted (WPA 1.6). @returns that ball's id, or null. A ball on the line can be played.
+ */
+export function spotOnRequest(balls, legal) {
+  const on = balls.filter((b) => b.active && legal.includes(b.id));
+  if (!on.length || on.some((b) => b.x >= HEAD_STRING_X)) return null;
+  return on.reduce((near, b) => (b.x > near.x ? b : near)).id;
 }
 
 /** Which rack these balls stand in, or null. */
@@ -163,7 +181,7 @@ export function rackKindOf(balls) {
   return Object.keys(RACK_KINDS).find((kind) => {
     const slots = buildRack(kind, 1);
     const one = (list) => list.find((b) => b.id === 1);
-    return slots.length === on.length && Math.abs((one(on)?.x ?? 9) - one(slots).x) < 0.002
+    return slots.length === on.length && (kind === '15' || Math.abs((one(on)?.x ?? 9) - one(slots).x) < 0.002) // elsewhere the 1 leads
       && slots.every((s) => on.some((b) => Math.hypot(b.x - s.x, b.y - s.y) < 0.002));
   }) ?? null;
 }

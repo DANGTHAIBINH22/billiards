@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame } from '../js/rules.js';
+import { R, TABLE, createBall, isMoving, stepWorld, strike } from '../js/physics.js';
+import { HEAD_STRING_X } from '../js/racks.js';
+import { createGame, frozenToRail, readShot, rotationBall, watchShot } from '../js/rules.js';
 
-const rep = (o = {}) => ({ firstContact: null, pocketed: [], scratch: false, off: [], railAfterContact: true, railCount: 0, past: 0, call: null, ...o });
+const rep = (o = {}) => ({ firstContact: 1, pocketed: [], scratch: false, off: [], railAfterContact: true, railCount: 0, past: 0, call: null, ...o });
 const pk = (...ids) => ids.map((id) => ({ id, pocket: 0 }));
 const called = (id) => ({ pocketed: pk(id), call: { ball: id, pocket: pk(id)[0].pocket } });
 
@@ -327,4 +329,140 @@ test('10-ball: called and made together with the 9, the 10 does not win yet (WPA
   for (const id of [1, 2, 3, 4, 5, 6, 7, 8]) g.endShot(rep({ firstContact: id, ...called(id) }));
   const r = g.endShot(rep({ firstContact: 9, pocketed: pk(9, 10), call: { ball: 10, pocket: 0 } }));
   assert.deepEqual([r.respot, r.next, g.winner, g.legalFirst()], [[10], 1, null, [10]]);
+});
+
+for (const kind of [9, 10]) {
+  test(`${kind}-ball break: the 1 has to be hit first, as on any shot (WPA 5.7, 6.9)`, () => {
+    for (const [firstContact, word] of [[4, 'bi 1'], [null, 'Không chạm']]) {
+      const g = createGame({ kind });
+      const r = g.endShot(rep({ firstContact, railCount: firstContact ? 6 : 0, pocketed: firstContact ? pk(5) : [] }));
+      assert.ok(r.foul[0].includes(word), r.foul.join());
+      assert.deepEqual([g.current, g.ballInHand, g.zone, g.canPushOut()], [1, true, 'table', false]);
+    }
+  });
+}
+
+test('8-ball break: any ball may be hit first; a foul on a soft break still lets the opponent have it racked again (WPA 4.3 b, d, h)', () => {
+  assert.deepEqual(createGame({ kind: 8 }).endShot(rep({ firstContact: 12, railCount: 5 })).foul, []);
+  for (const over of [{ scratch: true }, { firstContact: null }]) {
+    const g = createGame({ kind: 8 });
+    const r = g.endShot(rep({ railCount: 0, ...over }));
+    assert.deepEqual([r.foul.length, r.rerackOffer, g.zone, g.ballInHand, g.current], [1, true, 'kitchen', true, 1]);
+    g.resolveRerack(true);
+    assert.deepEqual([g.isBreak, g.ballInHand, g.zone], [false, true, 'kitchen']);
+  }
+});
+
+test('a player on two fouls is told so on coming back to the table (WPA 3.13)', () => {
+  const g = afterBreak(9);
+  g.endShot(rep({ firstContact: 2 }));
+  g.endShot(rep());
+  g.endShot(rep({ firstContact: 2 }));
+  assert.equal(g.players[1].fouls, 2);
+  assert.match(g.endShot(rep()).message, /Người chơi 2 đang có 2 lỗi liên tiếp/);
+  const r = g.endShot(rep({ firstContact: 2 }));
+  assert.equal(r.winner, 0);
+  assert.match(g.ending.text, /3 lỗi liên tiếp/);
+});
+
+test('a race: the players take turns to break whoever wins, fouls start afresh, and the last rack ends it (WPA 1.3, 3.13)', () => {
+  const g = createGame({ kind: 9, race: 2, opener: 1 });
+  const breakers = [];
+  const winRack = (who) => {
+    breakers.push(g.current);
+    g.endShot(rep({ railCount: 5 })); // dry: the other one is up
+    if (g.current !== who) g.endShot(rep());
+    g.endShot(rep({ pocketed: pk(9) }));
+  };
+  winRack(1);
+  assert.deepEqual([g.score, g.winner, !!g.rackOver], [[0, 1], null, true]);
+  assert.equal(g.endShot(rep()), null, 'nothing counts between racks');
+  g.players[0].fouls = 2;
+  g.nextRack();
+  assert.deepEqual([g.isBreak, g.ballInHand, g.players[0].fouls, g.onTable.size, g.rackOver], [true, true, 0, 9, null]);
+  winRack(0);
+  g.nextRack();
+  winRack(1);
+  assert.deepEqual([breakers, g.score, g.winner, g.rackOver], [[1, 0, 1], [1, 2], 1, null]);
+});
+
+test('a race: a rack broken again by the other player does not change whose turn comes next', () => {
+  const g = createGame({ kind: 8, race: 3 });
+  g.endShot(rep({ railCount: 1 }));
+  g.resolveRerack(false, true);
+  assert.equal(g.current, 1);
+  g.endShot(rep({ railCount: 5 }));
+  g.endShot(rep({ pocketed: pk(8) }));
+  g.nextRack();
+  assert.equal(g.current, 1);
+});
+
+test('stalemate: the rack does not count and the same player breaks again (WPA 1.13, 4.11, 5.9, 6.11)', () => {
+  const g = createGame({ kind: 10, race: 3, opener: 1 });
+  g.endShot(rep({ railCount: 5, pocketed: pk(3) }));
+  g.endShot(rep({ firstContact: 4 }));
+  g.stalemate();
+  assert.deepEqual([g.current, g.isBreak, g.score, g.onTable.size, g.players[1].fouls], [1, true, [0, 0], 10, 0]);
+});
+
+// ---------- What the table reports ----------
+const hit = (t, b, bx = 0) => ({ type: 'ball', t, a: 0, b, ax: 0, ay: 0, bx, by: 0 });
+
+test('split hit: when nobody can tell which ball came first, the legal one did (WPA 3.2)', () => {
+  assert.equal(readShot([hit(0.5, 4), hit(0.5004, 2)], { legal: [2] }).firstContact, 2);
+  assert.equal(readShot([hit(0.5, 4), hit(0.503, 2)], { legal: [2] }).firstContact, 4);
+  assert.equal(readShot([hit(0.5, 4), hit(0.5004, 3)], { legal: [2] }).firstContact, 4);
+  assert.equal(readShot([], { legal: [2] }).firstContact, null);
+});
+
+/** Plays a shot on the real engine and returns the report. */
+function played(places, angle, speed) {
+  const balls = places.map(([id, x, y]) => createBall(id, x, y));
+  const events = [];
+  const watch = watchShot(balls);
+  strike(balls[0], angle, speed, 0, 0);
+  for (let t = 0; t < 20 && isMoving(balls); t += 1 / 480) {
+    const seen = events.length;
+    stepWorld(balls, 1 / 480, events, t);
+    watch.step(balls, events.slice(seen));
+  }
+  return { report: readShot(events, { legal: [1], past: watch.past }), events };
+}
+
+test('a ball frozen to a rail is not driven to that rail unless it leaves it first (WPA 2.7)', () => {
+  const wall = TABLE.hy - R;
+  // Rolled softly straight into a ball that touches the rail: it stays there and so does the cue ball
+  const soft = played([[0, 0.3, wall - 0.3], [1, 0.3, wall]], Math.PI / 2, 0.45);
+  assert.equal(soft.report.firstContact, 1);
+  assert.ok(soft.events.some((e) => e.type === 'cushion' && e.id === 1), 'the engine does press it into the rail');
+  assert.equal(soft.report.railAfterContact, false);
+  // The same with a gap of 5 mm is a legal shot
+  assert.equal(played([[0, 0.3, wall - 0.3], [1, 0.3, wall - 0.005]], Math.PI / 2, 0.45).report.railAfterContact, true);
+  // Cut along the rail it reaches another one
+  assert.equal(played([[0, 0.3, wall - 0.1], [1, 0.6, wall]], Math.atan2(0.1 - 0.02, 0.3 - 2 * R), 3).report.railAfterContact, true);
+  assert.deepEqual(frozenToRail([[0, 0, wall], [1, 0.3, wall], [2, 0.3, 0]].map((b) => createBall(...b))), [1]);
+});
+
+test('balls that go past the head string are counted, wherever they end (Regulations 16)', () => {
+  const { report } = played([[0, 0.5, 0], [1, 0.2, 0], [2, 0.9, 0.3]], Math.PI, 4);
+  assert.equal(report.past, 1);
+  assert.ok(HEAD_STRING_X < 0);
+});
+
+test('9- and 10-ball ask for the lowest ball, whoever shoots and whatever happened; other games and finished racks for none', () => {
+  for (const kind of [9, 10]) {
+    const g = createGame({ kind });
+    assert.equal(rotationBall(g), 1);
+    g.endShot(rep({ pocketed: pk(1, 4), railCount: 6 }));
+    assert.equal(rotationBall(g), 2);
+    g.endShot(rep({ firstContact: 5, pushOut: true, pocketed: pk(2) }));
+    assert.equal(rotationBall(g), 3, 'after a push-out');
+    g.endShot(rep({ firstContact: 3, off: [3] }));
+    assert.equal(rotationBall(g), 5, 'the 4 is down and the 3 has left the table');
+  }
+  const over = createGame({ kind: 9, race: 2 });
+  over.endShot(rep({ pocketed: pk(9), railCount: 6 }));
+  assert.equal(rotationBall(over), null);
+  assert.equal(rotationBall(createGame({ kind: 8 })), null);
+  assert.equal(rotationBall(null), null);
 });

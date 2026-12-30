@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { R, TABLE } from '../js/physics.js';
-import { BREAK_BOX_Y, buildRack, breakZone, FOOT_SPOT, HEAD_SPOT, HEAD_STRING_X, inZone, nearestFree, rackKindOf, rackOutline, RACK_KINDS } from '../js/racks.js';
+import { BREAK_BOX_Y, BREAK_SPOT, buildRack, breakZone, FOOT_SPOT, HEAD_SPOT, HEAD_STRING_X, inZone, nearestFree, rackKindOf, rackOutline, RACK_KINDS, spotOnRequest, spotPosition } from '../js/racks.js';
 
 const byId = (rack, id) => rack.find((b) => b.id === id);
 
@@ -14,11 +14,12 @@ function assertValid(rack, n) {
   }
 }
 
-test('15-ball: 1 on the foot spot, 8 in the middle, mixed back corners', () => {
-  for (let seed = 1; seed < 30; seed++) {
+test('15-ball: 8 in the middle, mixed back corners, any other ball anywhere (WPA 4.2)', () => {
+  const leaders = new Set();
+  for (let seed = 1; seed < 200; seed++) {
     const r = buildRack('15', seed);
     assertValid(r, 15);
-    assert.deepEqual([byId(r, 1).x, byId(r, 1).y], [FOOT_SPOT.x, 0]);
+    leaders.add(r.find((b) => b.x === FOOT_SPOT.x && b.y === 0).id);
     const eight = byId(r, 8);
     assert.ok(Math.abs(eight.y) < 1e-9 && eight.x > FOOT_SPOT.x);
     const corners = r.filter((b) => b.x > FOOT_SPOT.x + 3.4 * 2 * R * 0.866 && Math.abs(b.y) > 3.9 * R);
@@ -26,6 +27,7 @@ test('15-ball: 1 on the foot spot, 8 in the middle, mixed back corners', () => {
     const kinds = new Set(corners.map((b) => (b.id < 8 ? 's' : 't')));
     assert.equal(kinds.size, 2, 'one solid, one stripe');
   }
+  assert.equal(leaders.size, 14, 'every ball but the 8 leads the rack at times');
 });
 
 test('9-ball low: apex on the foot spot, 9 in the centre', () => {
@@ -43,14 +45,16 @@ test('9-ball high: the 9 sits on the foot spot', () => {
   assert.ok(byId(r, 1).x < FOOT_SPOT.x);
 });
 
-test('10-ball: 1 apex, 10 centre, 2 and 3 in the back corners', () => {
-  const r = buildRack('10', 3);
-  assertValid(r, 10);
-  assert.equal(byId(r, 1).x, FOOT_SPOT.x);
-  assert.ok(Math.abs(byId(r, 10).y) < 1e-9);
-  const back = r.filter((b) => Math.abs(b.x - byId(r, 2).x) < 1e-9).map((b) => b.id).sort();
-  assert.deepEqual([byId(r, 2).y, byId(r, 3).y].map(Math.abs).every((y) => y > 3 * R - 1e-9), true);
-  assert.equal(back.length, 4);
+test('10-ball: 1 apex, 10 centre, the others anywhere (WPA 6.2)', () => {
+  const corners = new Set();
+  for (let seed = 1; seed < 100; seed++) {
+    const r = buildRack('10', seed);
+    assertValid(r, 10);
+    assert.deepEqual([byId(r, 1).x, byId(r, 1).y], [FOOT_SPOT.x, 0]);
+    assert.ok(Math.abs(byId(r, 10).y) < 1e-9 && byId(r, 10).x > FOOT_SPOT.x);
+    r.filter((b) => Math.abs(b.y) > 2.9 * R).forEach((b) => corners.add(b.id));
+  }
+  assert.deepEqual([...corners].sort(), [2, 3, 4, 5, 6, 7, 8, 9]);
 });
 
 test('break box: its front corners lie on the lines from the head rail diamonds to the foot spot', () => {
@@ -62,14 +66,15 @@ test('break box: its front corners lie on the lines from the head rail diamonds 
 
 test('AC12 only the high 9-ball rack is broken from the box', () => {
   for (const kind of Object.keys(RACK_KINDS)) assert.equal(breakZone(kind), kind === '9high' ? 'box' : 'kitchen');
-  assert.ok(inZone('box', HEAD_SPOT.x, 0));
-  assert.ok(inZone('box', HEAD_STRING_X, BREAK_BOX_Y) && inZone('box', -TABLE.hx + R, -BREAK_BOX_Y));
+  assert.ok(inZone('box', BREAK_SPOT.x, 0) && inZone('kitchen', BREAK_SPOT.x, 0));
+  assert.ok(!inZone('box', HEAD_SPOT.x, 0) && !inZone('kitchen', HEAD_SPOT.x, 0.3), 'on the line is not behind it (WPA 3.10)');
+  assert.ok(inZone('box', BREAK_SPOT.x, BREAK_BOX_Y) && inZone('box', -TABLE.hx + R, -BREAK_BOX_Y));
   assert.ok(!inZone('box', HEAD_STRING_X, BREAK_BOX_Y + 0.001) && !inZone('box', HEAD_STRING_X + 0.001, 0));
-  assert.ok(inZone('kitchen', HEAD_STRING_X, 0.5) && !inZone('kitchen', 0, 0) && inZone('table', 1, 0.5));
+  assert.ok(inZone('kitchen', BREAK_SPOT.x, 0.5) && !inZone('kitchen', 0, 0) && inZone('table', 1, 0.5));
 });
 
 test('AC9 a ball dragged too far slides along the edge of its zone and never onto another ball', () => {
-  assert.deepEqual(nearestFree('box', 0.4, 0.5, []), { x: HEAD_STRING_X, y: BREAK_BOX_Y });
+  assert.deepEqual(nearestFree('box', 0.4, 0.5, []), { x: BREAK_SPOT.x, y: BREAK_BOX_Y });
   assert.deepEqual(nearestFree('kitchen', -0.9, 2, []), { x: -0.9, y: TABLE.hy - R });
   let seed = 7;
   const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
@@ -115,4 +120,26 @@ test('a table knows which rack it was set up with', () => {
     assert.equal(rackKindOf(rack.slice(1)), null);
   }
   assert.equal(rackKindOf([{ id: 1, x: 0, y: 0 }]), null);
+});
+
+test('spotting: on the foot spot, else touching the ball in the way, but clear of the cue ball (WPA 1.5)', () => {
+  const at = (...balls) => spotPosition(balls);
+  assert.deepEqual(at(), { x: FOOT_SPOT.x, y: 0 });
+  const near = (p, x) => assert.ok(Math.abs(p.x - x) < 1e-9 && p.y === 0, `${p.x} instead of ${x}`);
+  near(at({ id: 3, x: FOOT_SPOT.x, y: 0 }), FOOT_SPOT.x + 2 * R);
+  near(at({ id: 3, x: FOOT_SPOT.x + 0.01, y: 0.03 }), FOOT_SPOT.x + 0.01 + Math.sqrt(4 * R * R - 0.0009));
+  const cue = at({ id: 0, x: FOOT_SPOT.x, y: 0 });
+  assert.ok(cue.x > FOOT_SPOT.x + 2 * R + 0.0005 && cue.x < FOOT_SPOT.x + 2 * R + 0.002);
+  // Filled from the spot to the rail: in front of it
+  const wall = [];
+  for (let x = FOOT_SPOT.x; x < TABLE.hx; x += 2 * R) wall.push({ id: wall.length + 1, x, y: 0 });
+  near(spotPosition(wall), FOOT_SPOT.x - 2 * R);
+});
+
+test('a ball may be spotted on request when all that can be hit lies behind the head string (WPA 1.6)', () => {
+  const ball = (id, x) => ({ id, x, y: 0.1 * id, active: true });
+  const balls = [ball(0, -1), ball(1, -0.9), ball(2, -0.7), ball(3, 0.4)];
+  assert.equal(spotOnRequest(balls, [1, 2]), 2, 'the one nearest the line');
+  assert.equal(spotOnRequest(balls, [1, 2, 3]), null);
+  assert.equal(spotOnRequest([ball(1, -0.9), ball(2, HEAD_STRING_X)], [1, 2]), null, 'a ball on the line can be played');
 });

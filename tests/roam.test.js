@@ -69,3 +69,19 @@ test('walking right moves to the right of the screen, and the table is what one 
   assert.deepEqual(c.pos, b.pos);
   assert.ok(c.look[2] > b.look[2]);
 });
+
+test('T-016: walking round the table, the head turns to a ball asked for and has it in the middle of the picture', () => {
+  const roam = createRoam();
+  for (const from of [[0, -1.6, 0.8], [-2, 0, 0.8], [1.2, 1.4, 0.8]]) {
+    for (const b of [{ x: 0.9, y: 0.3 }, { x: -0.4, y: -0.2 }, { x: -1.1, y: 0.5 }]) {
+      roam.enter(from);
+      roam.face(b);
+      const { pos, look } = roam.eye(45);
+      const want = [b.x - pos[0], b.y - pos[1]];
+      const got = [look[0] - pos[0], look[1] - pos[1]];
+      const aside = Math.abs(Math.atan2(want[0] * got[1] - want[1] * got[0], want[0] * got[0] + want[1] * got[1]));
+      const down = Math.atan2(pos[2] - look[2], Math.hypot(...got)) - Math.atan2(pos[2], Math.hypot(...want));
+      assert.ok(aside < 1e-6 && Math.abs(down) < 0.3, `${from} to ${b.x}, ${b.y}: ${aside} ${down}`);
+    }
+  }
+});

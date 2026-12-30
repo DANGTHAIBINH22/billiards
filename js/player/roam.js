@@ -88,6 +88,13 @@ export function createRoam() {
       turn = clamp(turn + dTurn, -MAX_TURN, MAX_TURN);
       pitch = clamp(pitch + dPitch, ...PITCH);
     },
+    /** Turn the head to a spot on the table, as far as it goes. */
+    face({ x, y }) {
+      const p = trackAt(s, off);
+      const aside = Math.atan2(y - p.y, x - p.x) - facing(p);
+      turn = clamp(Math.atan2(Math.sin(aside), Math.cos(aside)), -MAX_TURN, MAX_TURN);
+      pitch = clamp(Math.atan2(EYE, off + 0.75) - Math.atan2(EYE, Math.hypot(x - p.x, y - p.y)), ...PITCH);
+    },
     /** The eye, in the form the stances use. */
     eye(fov) {
       const p = trackAt(s, off);

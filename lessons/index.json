@@ -115,14 +115,14 @@
           "id": "pha-9-cao-lo-giua",
           "title": "Phá 9 bi xếp cao: bi 1 vào lỗ giữa",
           "summary": "Phá 9 bi xếp cao từ mép box, đưa bi 1 vào lỗ giữa.",
-          "intro": "Ở khuôn xếp cao, bi 9 nằm trên chấm nên cả khuôn dịch về phía người phá. Mục tiêu chính của cú phá là đưa bi 1 vào lỗ giữa. Luật 9 bi xếp cao chỉ cho đặt bi cái trong break box (rộng khoảng 40 cm ở giữa, từ vạch đầu bàn về băng ngắn). Đặt sát mép box, chạm bi 1 khoảng nửa bi; chạm dày quá thì bi 1 lệch về đầu bàn, mỏng quá thì lệch về cuối bàn.",
+          "intro": "Ở khuôn xếp cao, bi 9 nằm trên chấm nên cả khuôn dịch về phía người phá. Mục tiêu chính của cú phá là đưa bi 1 vào lỗ giữa. Giải World Nineball Tour chỉ cho đặt bi cái trong break box (rộng khoảng 40 cm ở giữa, từ vạch đầu bàn về băng ngắn); luật WPA cho đặt ở đâu cũng được sau vạch đầu bàn. Đặt sát mép box, chạm bi 1 khoảng nửa bi; chạm dày quá thì bi 1 lệch về đầu bàn, mỏng quá thì lệch về cuối bàn.",
           "tier": "free"
         },
         {
           "id": "pha-9-thap-bi-canh",
           "title": "Phá 9 bi xếp thấp: bi cánh vào lỗ góc",
           "summary": "Phá 9 bi xếp thấp từ cánh, đưa bi cánh vào lỗ góc.",
-          "intro": "Ở khuôn xếp thấp, bi 1 nằm trên chấm. Phá từ cánh, bi cánh phía người phá sẽ chạy về lỗ góc cuối bàn nếu khuôn khít. Lưu ý: trong mô phỏng này bi cánh rơi khi chạm bi 1 gần trọn bi, dày hơn mức khoảng 2/3 bi mà cơ thủ thường ngắm trên bàn thật.",
+          "intro": "Khuôn xếp thấp, bi 1 nằm trên chấm, là kiểu cũ; luật WPA nay đặt bi 9 trên chấm. Phá từ cánh, bi cánh phía người phá sẽ chạy về lỗ góc cuối bàn nếu khuôn khít. Lưu ý: trong mô phỏng này bi cánh rơi khi chạm bi 1 gần trọn bi, dày hơn mức khoảng 2/3 bi mà cơ thủ thường ngắm trên bàn thật.",
           "tier": "free"
         }
       ]
