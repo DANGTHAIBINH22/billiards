@@ -103,6 +103,7 @@ function paint() {
 }
 
 async function boot() {
+  window.__load?.done(); // from here on this page says itself what goes wrong
   try {
     lessons = await loadCatalog();
   } catch (err) {

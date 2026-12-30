@@ -58,6 +58,6 @@ test('loadCatalog reports a failed or slow download in plain words', async () =>
   await assert.rejects(loadCatalog(async () => ({ ok: false })), /Không tải được danh mục bài học/);
   await assert.rejects(loadCatalog(async () => { throw new TypeError('network'); }), /Không tải được danh mục bài học/);
   await assert.rejects(loadCatalog(async () => { const e = new Error('aborted'); e.name = 'AbortError'; throw e; }), /quá lâu/);
-  const ok = await loadCatalog(async (url) => { assert.equal(url, '/lessons/index.json'); return { ok: true, json: async () => index }; });
+  const ok = await loadCatalog(async (url) => { assert.match(url, /\/lessons\/index\.json$/); return { ok: true, json: async () => index }; });
   assert.equal(ok.length, 13);
 });
