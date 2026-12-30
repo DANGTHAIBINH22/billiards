@@ -5,7 +5,7 @@ import { masseAim, predict, thicknessLabel, thicknessFraction, throwLabel, aimFo
 import { buildTable } from './table.js';
 import { buildRoom } from './env.js';
 import { makeBallMesh, syncBall, setBallQuality, BALL_COLORS } from './balls.js';
-import { BREAK_LOOK, makeCue, makeJumpCue } from './cue.js';
+import { BREAK_LOOK, RIVAL_LOOK, makeCue, makeJumpCue } from './cue.js';
 import { ribbon, flightLine, arcPoints, disposeGroup } from './draw.js';
 import { buildRack, spotPosition, spotOnRequest, breakZone, inZone, nearestFree, rackKindOf, BREAK_BOX_Y, BREAK_SPOT, HEAD_STRING_X, HEAD_SPOT, RACK_KINDS } from './racks.js';
 import { createGame, frozenToRail, groupOf, KINDS, readShot, rotationBall, struckTwice, touchingCue, watchShot } from './rules.js';
@@ -28,6 +28,11 @@ import { createCharge } from './player/charge.js';
 import { REACH, STEP, WALK_IN } from './player/stance.js';
 import { gameKey, typedKey } from './keys.js';
 import { loadSettings, saveSettings } from './player/settings.js';
+import { LEVELS } from './rival/levels.js';
+import { createThinker } from './rival/rival.js';
+import { createFigure } from './rival/figure.js';
+import { clearOfTable, seatFor, standFor, walkBetween } from './rival/stand.js';
+import { answer, goesNowhere } from './rival/think.js';
 
 const DEG = 180 / Math.PI;
 const $ = (id) => document.getElementById(id);
@@ -49,10 +54,12 @@ const state = {
   pitch: 0, // rad the standing player looks up from the usual spot
   // aim -> grip (cue in the player's hand), or swing (shot fired by the button, after charge when it is held to load the
   // power) -> run -> aim, or modal while something has to be answered first. replay is entered from aim or modal and goes back there.
+  // The computer's turn starts with rival instead of aim: walking up and aiming. From there on it is swing -> run as for anyone.
   phase: 'aim',
   charge: null, // { by } while the power is being loaded: 'key' or the button held
   swing: null, // { t, line, speed, power } while the button's stroke plays
   struck: null, // the shot in progress or just finished: { speed, power, byHand, t, follow }
+  turn: null, // the computer is at the table: see "The computer's turn"
   replay: null,
   replayTop: null, // watch replays from above: true or false once the player has said so in this view
   undo: null, // everything as it was before the last shot, for retakeShot()
@@ -93,8 +100,8 @@ const state = {
 Object.defineProperty(state, 'jump', { get: () => state.cue === 'jump', set: (on) => { if (on !== state.jump) state.cue = on ? 'jump' : 'play'; } });
 
 const settings = loadSettings();
-/** The player's own playing cue. A lesson is played with the standard one, or its model shot would not fit everyone. */
-const gear = () => (state.lesson ? DEFAULT_GEAR : settings);
+/** The player's own playing cue. A lesson is played with the standard one, or its model shot would not fit everyone, and so does the computer. */
+const gear = () => (state.lesson || state.turn ? DEFAULT_GEAR : settings);
 const spec = (kind = state.cue) => cueSpec(kind, gear());
 const tipOffset = () => Math.hypot(body.tip.a, body.tip.b);
 const powerToSpeed = (p) => ballSpeed(p, state.cue, gear(), tipOffset(), { breakPower: state.breakPower, elev: body.elevation }); // m/s
@@ -104,7 +111,7 @@ const isPhone = () => innerWidth <= 760;
 const noKeys = () => isPhone() || innerHeight <= 500 || matchMedia('(pointer: coarse)').matches; // no use naming keys there
 /** From taking hold of the cue until the balls stop, nothing may turn the shot any more. */
 const angleLocked = () => state.phase !== 'aim' && state.phase !== 'modal';
-const shotLocked = () => state.phase === 'grip' || state.phase === 'charge' || state.phase === 'swing';
+const shotLocked = () => ['grip', 'charge', 'swing', 'rival'].includes(state.phase);
 
 // ---------- Scene ----------
 const stage = $('stage');
@@ -169,6 +176,11 @@ loadHand().then((hand) => {
   state.hand = hand;
   state.dirty = true;
 }).catch((err) => console.warn('Playing without the bridge hand:', err));
+
+const figure = createFigure(); // the computer's player
+const rivalCue = makeCue(RIVAL_LOOK);
+scene.add(figure.object, rivalCue);
+cues.push(rivalCue); // it throws a shadow like the others
 
 const audio = createAudio({ volume: settings.volume, muted: settings.muted });
 const recorder = createRecorder();
@@ -412,7 +424,7 @@ const toggleTop = () => setView(state.view === 'top' ? state.beforeTop : 'top');
  */
 function applyCueGhost() {
   const low = state.view === 'player' && state.stance === 'down' && settings.ghost && state.lines !== 'off';
-  const on = low || (state.view === 'cheek');
+  const on = !state.turn && (low || state.view === 'cheek');
   const m = meshes[0].material;
   if (m.transparent === on) return;
   m.transparent = on;
@@ -507,6 +519,8 @@ function syncZone() {
 
 function afterSetup() {
   endReplay();
+  endTurn();
+  Object.assign(state, { watching: false, leaving: null, rivalHere: state.rivalHere && !!state.game?.rival });
   drops.clear();
   shuffleTurns();
   applyCueLook();
@@ -561,11 +575,15 @@ function dealRack() {
   state.safeWarned = false;
   state.undo = null;
   afterSetup();
+  takeTurns();
 }
 
-/** @param opener who breaks first  @param box break from the break box where the rack has one */
-function startMatch({ kind, rack9 = '9high', names, threeBall = true, race = 1, opener = 0, box = true }) {
-  if (!allowed('match')) return;
+/**
+ * @param opener who breaks first  @param box break from the break box where the rack has one
+ * @param level one of LEVELS: the second player is the computer
+ */
+function startMatch({ kind, rack9 = '9high', names, threeBall = true, race = 1, opener = 0, box = true, level = null }) {
+  if (!allowed(level ? 'rival' : 'match')) return;
   const k = Number(kind);
   leaveScenario();
   state.matchRack = k === 8 ? '15' : k === 9 ? rack9 : '10';
@@ -573,6 +591,10 @@ function startMatch({ kind, rack9 = '9high', names, threeBall = true, race = 1, 
     kind: k, players: names, race: Number(race), opener,
     zone: box ? breakZone(state.matchRack) : 'kitchen', threeBall: threeBall && state.matchRack === '9high',
   });
+  if (level) {
+    state.game.rival = { level }; // kept with the game, so it is saved and taken back along with it
+    thinker.start(); // the first shot need not wait for the worker to load
+  }
   setLines('off'); // a match is played like a real one unless the players ask for help
   document.body.classList.add('match');
   dealRack();
@@ -1186,6 +1208,7 @@ function refreshMatchUI() {
     el.querySelector('.foul').textContent = g.kind !== 8 && p.fouls ? `Lỗi liên tiếp: ${p.fouls}/3` : '';
   });
   if (g.ending && (g.rackOver || g.winner !== null)) { $('scoreMsg').textContent = g.ending.title; return; }
+  if (rivalToPlay()) { $('scoreMsg').textContent = g.message; return; } // nothing there is for the player to do
   const legal = g.legalFirst();
   const grp = g.players[g.current].group;
   const want = g.kind === 8
@@ -1921,6 +1944,7 @@ $('winnerBtn').addEventListener('click', () => {
 $('stalemate').addEventListener('click', async () => {
   const g = state.game;
   if (state.phase !== 'aim' || !g?.stalemate) return;
+  if (g.rival && !answer('rackAgain', rivalView())) { toast('Máy chưa đồng ý: ván này còn đánh được'); return; }
   if (!await ask('Ván bế tắc?', 'Cả hai cùng đồng ý thì xếp lại bi, không tính ván này. Người phá ván này phá lại.', 'Xếp lại', 'Chơi tiếp')) return;
   g.stalemate();
   dealRack();
@@ -1974,6 +1998,7 @@ function chooseAssist(l) {
 
 // ---------- Play bar and settings ----------
 function syncPlayBar() {
+  document.body.classList.toggle('rival', !!state.turn);
   document.body.classList.toggle('replay', state.phase === 'replay');
   const on = state.view === 'player';
   const down = state.stance === 'down';
@@ -2147,6 +2172,7 @@ function syncSettings() {
     else if (field.type === 'radio') field.checked = field.value === settings[field.name];
     else field.value = settings[field.name];
   }
+  $('hurry').setAttribute('aria-pressed', String(settings.rivalFast));
   $('gearNote').textContent = gearNote();
   $('fovOut').textContent = `${Math.round(settings.fov)}°`;
   $('sensitivityOut').textContent = `${comma(settings.sensitivity.toFixed(1))}×`;
@@ -2214,6 +2240,7 @@ addEventListener('keydown', (e) => {
     if (!code.startsWith('Key')) return;
     e.preventDefault();
   }
+  if (state.turn && code === 'Space') { e.preventDefault(); if (!e.repeat) $('hurry').click(); return; }
   if (state.phase === 'replay') {
     if (e.repeat) return;
     if (['Space', 'Escape', 'KeyR'].includes(code)) { e.preventDefault(); stopReplay(); }
@@ -2267,6 +2294,8 @@ addEventListener('keyup', (e) => {
   if (code === STROKE_KEY && drag?.kind === 'key') cancelGrip();
 });
 
+$('hurry').addEventListener('click', (e) => { changeSetting('rivalFast', !settings.rivalFast); dropFocus(e); });
+
 // Menu
 const GHOST_NOTE = 'Bạn phá rồi được cầm bi. Dọn hết bàn thì thắng ván; trượt hoặc lỗi thì bóng ma thắng ván.';
 function skillsNote() {
@@ -2277,10 +2306,14 @@ function skillsNote() {
 const menuForm = $('menuForm');
 function syncMenu() {
   const f = new FormData(menuForm);
-  const match = f.get('mode') === 'match';
+  const rival = f.get('mode') === 'rival';
+  const match = f.get('mode') === 'match' || rival;
   const ghost = f.get('mode') === 'ghost';
   $('ruleSet').hidden = !(match || ghost);
-  $('names').hidden = !match;
+  $('names').hidden = !match || rival;
+  $('level').hidden = !rival;
+  $('levelNote').textContent = `${LEVELS[f.get('level')]?.note ?? ''}.`;
+  $('openers').querySelectorAll('span').forEach((e, i) => { e.textContent = rival ? ['Bạn', 'Máy'][i] : `Người ${i + 1}`; });
   $('race').hidden = !(match || ghost);
   $('opener').hidden = !match;
   $('rack9').hidden = !((match || ghost) && f.get('kind') === '9');
@@ -2302,7 +2335,7 @@ function recallMenu() {
     else if (field.type === 'checkbox') field.checked = !!last[field.name];
     else if (typeof last[field.name] === 'string') field.value = last[field.name].slice(0, 18);
   }
-  for (const name of ['mode', 'kind', 'rack9', 'race', 'opener']) { // a value that is no longer there leaves none chosen
+  for (const name of ['mode', 'kind', 'rack9', 'race', 'opener', 'level']) { // a value that is no longer there leaves none chosen
     if (!menuForm.elements[name].value) menuForm.querySelector(`[name="${name}"]`).checked = true;
   }
 }
@@ -2313,12 +2346,246 @@ $('menu').addEventListener('close', () => {
   if ($('menu').returnValue !== 'start') return;
   const f = new FormData(menuForm);
   rememberMenu(f);
-  if (f.get('mode') === 'match') {
-    startMatch({ kind: f.get('kind'), rack9: f.get('rack9'), threeBall: f.has('threeBall'), box: f.has('box'), race: f.get('race'), opener: f.get('opener') === 'draw' ? Math.floor(Math.random() * 2) : Number(f.get('opener')), names: [f.get('p0') || 'Người chơi 1', f.get('p1') || 'Người chơi 2'] });
+  if (f.get('mode') === 'match' || f.get('mode') === 'rival') {
+    const level = f.get('mode') === 'rival' ? f.get('level') : null;
+    startMatch({ kind: f.get('kind'), rack9: f.get('rack9'), threeBall: f.has('threeBall'), box: f.has('box'), race: f.get('race'), level, opener: f.get('opener') === 'draw' ? Math.floor(Math.random() * 2) : Number(f.get('opener')), names: level ? ['Bạn', `Máy (${LEVELS[level].label})`] : [f.get('p0') || 'Người chơi 1', f.get('p1') || 'Người chơi 2'] });
   } else if (f.get('mode') !== 'practice') {
     startSolo({ mode: f.get('mode'), kind: f.get('kind'), rack9: f.get('rack9'), race: f.get('race'), box: f.has('box') });
   } else setPreset(['empty', 'custom'].includes(state.practice.preset) ? 'cut30' : state.practice.preset, state.practice.seed);
 });
+
+// ---------- The computer's turn ----------
+const RIVAL = 1; // the computer is the second player
+const FAST = 3; // times the usual pace, when the player has asked for it
+const LOOK = 0.5; // s it looks at the table before it moves
+const BEND_DOWN = 0.75; // s
+const PLACE = 0.8; // s to put the cue ball down
+const HAND_DOWN = 0.85; // share of the way down at which the bridge hand is on the table
+const FEEL_OUT = 0.62; // s each of the strokes in the air before the real one
+const RIVAL_BODY = { bridge: 'open', hand: 'right' };
+const RIVAL_SKIN = { glove: true, skin: 'light' };
+const thinker = createThinker();
+
+/** Is it the computer that has to do something now? */
+const rivalToPlay = () => { const g = state.game; return !!g?.rival && g.current === RIVAL && g.winner === null && !g.rackOver; };
+const watchesTurn = () => state.view === 'player' || state.view === 'cheek';
+/** What the computer gets to see: the balls and the game, as anyone at the table does. */
+const rivalView = () => ({
+  balls: state.balls.map(({ id, x, y, active }) => ({ id, x, y, active })), memory: state.game.save(), level: state.game.rival.level, cloth: state.clothSpeed,
+});
+
+/** The question the rules ask of whoever is to shoot: a dialog for a person, the computer decides for itself and says so. */
+async function decide(question, title, text, a, b) {
+  if (!rivalToPlay()) return ask(title, text, a, b);
+  const yes = answer(question, rivalView());
+  toast(`${state.game.players[RIVAL].name} chọn: ${yes ? a : b}`);
+  return yes;
+}
+
+const TURN_KEYS = ['tipSet', 'raise', 'elev', 'chalk', 'cue', 'breakPower', 'level'];
+/** Whoever is up plays: the computer walks to the table by itself. */
+function takeTurns() {
+  if (!rivalToPlay()) return;
+  startTurn();
+}
+
+async function startTurn() {
+  const g = state.game;
+  if (goesNowhere(g)) {
+    state.phase = 'modal';
+    if (await ask('Ván bế tắc?', 'Đã nhiều cú liền không bi nào vào lỗ. Máy đề nghị xếp lại bi, không tính ván này.', 'Xếp lại', 'Chơi tiếp')) { g.stalemate(); dealRack(); return; }
+    g.dry = 0;
+    if (state.game !== g) return;
+  }
+  const turn = {
+    mine: { shot: { ...state.shot }, ...Object.fromEntries(TURN_KEYS.map((k) => [k, state[k]])) }, // the player's own cue and power, to be given back
+    step: 'look', t: 0, plan: null, walk: null, from: null, error: null,
+    asPlayed: (shot) => ({ ...shot, angle: shot.angle + turn.error.angle, speed: shot.speed * turn.error.speed, a: shot.a + turn.error.a, b: shot.b + turn.error.b }),
+  };
+  state.turn = turn;
+  state.phase = 'rival';
+  Object.assign(state, { tipSet: true, raise: 0, chalk: 1, breakPower: false, level: null });
+  endDrag();
+  clearAids();
+  applyCueGhost();
+  state.hand?.setLook(RIVAL_SKIN);
+  state.hand?.showArm(false);
+  state.leaving = null;
+  if (!state.rivalHere) rivalArrives();
+  if (!state.watching) { // the player stays where they are until it is known where to look on from
+    body.sit(poseOf(camera));
+    state.watching = true;
+    state.seated = false;
+  }
+  tellTurn('Máy đang xem bàn');
+  refreshMatchUI();
+  syncPlayBar();
+  const plan = await thinker.think(rivalView());
+  if (state.turn === turn) turn.plan = plan; // else a new game was started meanwhile
+}
+
+/** Somewhere to watch from, unless the present place still does: someone who looks on does not get up for every shot. */
+function takeSeat(player, balls) {
+  const [x, y] = body.seat.pos;
+  const kept = state.seated ? { x, y } : null;
+  const eye = seatFor({ now: watchesTurn() || kept ? { x, y } : { x: 0, y: -1.6 }, kept, player, balls, aspect: camera.aspect });
+  if (!eye) return;
+  body.sit(eye);
+  state.seated = true;
+  if (!watchesTurn()) return;
+  body.walkFrom(poseOf(camera), reducedMotion.matches);
+  if (reducedMotion.matches) fadeIn();
+}
+
+/** Lay the computer's cue on a line. */
+function rivalAddress(angle) {
+  state.shot.angle = angle;
+  body.setUp({ ...playerInput(), settings: { ...settings, ...RIVAL_BODY }, level: 0, freeTip: false });
+}
+
+/** One line about what is going on, where the player's own controls are at other times. */
+function tellTurn(text) { $('rivalSays').textContent = text; }
+function planText({ type, call, pushOut, first }) {
+  const { game: g } = state;
+  if (pushOut) return 'Máy chơi push-out';
+  if (type === 'break') return 'Máy phá bi';
+  if (call && g.needsCall()) return `${type === 'safe' ? 'Máy thủ, gọi' : 'Máy gọi'} bi ${call.ball} → ${pocketName(call.pocket)}`;
+  if (type === 'hit') return `Máy chỉ tìm cách chạm bi ${first}`;
+  if (g.kind === 8 && g.needsCall()) return 'Máy đánh thủ';
+  return type === 'safe' ? `Máy đánh thủ vào bi ${first}` : type === 'kick' ? `Máy đánh băng tìm bi ${first}` : `Máy ngắm bi ${first}`;
+}
+
+const ease = (k) => k * k * (3 - 2 * k);
+/** The turn as one sees it: looks, puts the cue ball down if it has it in hand, walks up, bends down, aims, strokes. */
+function runTurn(dt) {
+  const w = state.turn;
+  const go = (step) => { w.step = step; w.t = 0; };
+  w.t += dt;
+  const { plan } = w;
+  const c = state.balls[0];
+  if (w.step === 'look') {
+    figure.halt(dt);
+    figure.face(Math.atan2(-figure.place.y, -figure.place.x), dt);
+    figure.bend(figure.down - dt / BEND_DOWN);
+    if (!plan || w.t < LOOK || figure.down > 0) return;
+    if (plan.cue) w.from = { x: c.x, y: c.y };
+    const to = plan.cue ?? c;
+    w.stand = standFor(to, plan.shot.angle);
+    w.walk = walkBetween(figure.place, w.stand);
+    takeSeat(w.stand, [to, state.balls[plan.first] ?? to]);
+    tellTurn(planText(plan));
+    if (plan.call && !plan.pushOut && state.game.needsCall()) showCall(plan.call.pocket);
+    go('walk');
+  } else if (w.step === 'walk') {
+    const k = Math.min(1, w.walk.seconds > 0.05 ? w.t / w.walk.seconds : 1);
+    if (w.from) { // carried over and put down on the way, by a hand one does not see from here
+      const p = Math.min(1, w.t / PLACE);
+      Object.assign(c, { x: w.from.x + (plan.cue.x - w.from.x) * ease(p), y: w.from.y + (plan.cue.y - w.from.y) * ease(p), z: 0.09 * Math.sin(Math.PI * p) });
+      if (p === 1) { c.z = 0; w.from = null; }
+      syncMeshes();
+    }
+    figure.walk(w.walk.at(k), dt);
+    if (k < 1 || w.from) return;
+    state.cue = plan.shot.cue;
+    Object.assign(state.shot, { a: plan.shot.a, b: plan.shot.b });
+    rivalAddress(plan.shot.angle);
+    // The hand may hold the cue a little steeper than was reckoned with: then it is laid once more
+    w.angle = plan.shot.angle;
+    if (Math.abs(body.elevation - plan.shot.elev) > 0.002) thinker.relay(rivalView(), { ...plan, cue: null }, shotNow(plan.shot.speed)).then((angle) => { if (Number.isFinite(angle) && Math.abs(angle - w.angle) < 0.05) w.angle = angle; });
+    w.wander = (Math.random() < 0.5 ? -1 : 1) * (0.012 + 0.02 * Math.random());
+    w.strokes = 2 + Math.floor(2 * Math.random());
+    go('bend');
+  } else if (w.step === 'bend') {
+    figure.halt(dt);
+    figure.face(plan.shot.angle, dt, 9);
+    figure.bend(w.t / BEND_DOWN);
+    rivalAddress(aimNow(w, 0));
+    if (w.t >= BEND_DOWN) go('aim');
+  } else if (w.step === 'aim') {
+    const all = w.strokes * FEEL_OUT + 0.45;
+    figure.halt(dt);
+    figure.face(plan.shot.angle, dt, 9);
+    rivalAddress(aimNow(w, Math.min(1, w.t / (all - 0.5))));
+    const s = w.t < w.strokes * FEEL_OUT ? (1 - Math.cos((2 * Math.PI * w.t) / FEEL_OUT)) / 2 : 0;
+    body.setOffset(0.012 + s * Math.min(0.11, body.maxPull * 0.5));
+    if (w.t < all) return;
+    const speed = plan.shot.speed;
+    w.error = plan.error;
+    state.shotCtx = { call: plan.call, pushOut: plan.pushOut };
+    state.phase = 'swing';
+    state.swing = { t: 0, line: body.timeline(speed), speed, power: powerFromSpeed(speed / gearFactor(state.cue, gear(), tipOffset()), false, plan.type === 'break', body.elevation) };
+  }
+}
+/** The line the cue lies on while it aims: a little off at first, and in the end as true as this player sees it. */
+const aimNow = (w, k) => w.angle + w.plan.error.aim * ease(k) + w.wander * (1 - ease(k)) * Math.cos(3 * k);
+
+function showCall(pocket) {
+  const p = POCKETS[pocket];
+  callRing.position.set(p.x, 0.006, -p.y);
+  callRing.visible = true;
+}
+
+/** Cue, tip and power are the player's own again. The one who watched keeps the seat until the next turn is known. */
+function endTurn() {
+  const { turn } = state;
+  if (!turn) return;
+  state.turn = null;
+  state.hand?.showArm(true);
+  const { shot, ...rest } = turn.mine;
+  Object.assign(state, rest);
+  Object.assign(state.shot, { power: shot.power, a: shot.a, b: shot.b });
+  if (state.balls[0]) state.balls[0].z = 0;
+  state.hand?.setLook(settings);
+  callRing.visible = false;
+  applyCueGhost();
+  syncPlayBar();
+}
+
+/** The computer has finished: up from the table and out of the player's way. */
+function rivalStandsBack() {
+  if (!state.game?.rival || !state.rivalHere) return;
+  const { x, y } = figure.place;
+  const to = clearOfTable({ x, y }, 0.95);
+  state.leaving = { walk: walkBetween(figure.place, to), t: 0 };
+}
+
+/** Before its first turn of a match: a few steps from the table. */
+function rivalArrives() {
+  const c = state.balls[0];
+  figure.put(clearOfTable({ x: c.x - 1.2, y: c.y + 1.4 }, 0.7), -Math.PI / 2);
+  state.rivalHere = true;
+}
+
+const TOO_NEAR = 0.7; // m from the eye: nobody looks at the inside of someone's shirt
+/** Everything about the figure that goes on whoever's turn it is, and drawing it with its cue. */
+function drawFigure(dt) {
+  const on = !!state.rivalHere && !!state.game?.rival;
+  const above = seenFromAbove();
+  const { x, y } = figure.place;
+  figure.object.visible = on && state.phase !== 'replay' && !above && Math.hypot(camera.position.x - x, camera.position.z + y) > TOO_NEAR;
+  rivalCue.visible = on && state.phase !== 'replay' && (figure.object.visible || figure.down > 0.3);
+  if (!on) return;
+  if (!state.turn) {
+    figure.bend(figure.down - dt / BEND_DOWN);
+    const l = state.leaving;
+    if (l && figure.down === 0) {
+      l.t += dt;
+      const k = Math.min(1, l.walk.seconds > 0.05 ? l.t / l.walk.seconds : 1);
+      figure.walk(l.walk.at(k), dt);
+      if (k === 1) state.leaving = null;
+    } else figure.halt(dt);
+    if (!state.leaving) figure.face(Math.atan2(-y, -x), dt, 4);
+  } else {
+    const shown = cueModels[state.cue]; // where the body has laid it; the computer brings a cue of its own
+    shown.visible = false;
+    rivalCue.position.copy(shown.position);
+    rivalCue.quaternion.copy(shown.quaternion);
+    state.rivalShot = { angle: state.shot.angle };
+  }
+  figure.draw(rivalCue, state.rivalShot, state.turn && figure.down > HAND_DOWN ? state.hand?.wrist() : null);
+}
+/** Is the figure doing something that has to be seen? */
+const figureMoves = () => !!state.rivalHere && (figure.down > 0 || !!state.leaving);
 
 // ---------- Shot lifecycle ----------
 /** What the rules need to know about the shot, or null (with a word to the player) when it may not be played yet. */
@@ -2356,9 +2623,12 @@ function saveUndo() {
   };
 }
 
+/** The turn has only just come back from the computer: a press now was meant for its turn. */
+const justUp = () => !!state.game?.rival && performance.now() - (state.resumed ?? -1e4) < 400;
+
 /** Fired by the button or the space bar: exactly the power on the slider, with the stroke played for the eye. */
 function shoot() {
-  if (state.phase !== 'aim' || !state.balls[0].active) return;
+  if (state.phase !== 'aim' || !state.balls[0].active || justUp()) return;
   if (state.dirty) refreshAim(); // a lesson's demo is loaded and played at once: the card must not describe the aim before it
   const ctx = shotContext();
   if (!ctx) return;
@@ -2379,7 +2649,7 @@ function shoot() {
 const charge = createCharge();
 /** Take the cue back with the power growing, for as long as the key or button is held. */
 function startCharge(t, by) {
-  if (state.phase !== 'aim' || !state.balls[0].active) return;
+  if (state.phase !== 'aim' || !state.balls[0].active || justUp()) return;
   if (state.dirty) refreshAim();
   const ctx = shotContext();
   if (!ctx) return;
@@ -2431,7 +2701,8 @@ function contact(speed, byHand, follow, stray = 0) {
   let shot = shotNow(speed);
   const power = byHand ? powerFromSpeed(speed / gearFactor(state.cue, gear(), tipOffset()), state.jump, state.breakOffered, body.elevation) : state.swing.power ?? state.shot.power;
   // With help switched on the push is only reported; a lesson judges the aim it was given.
-  if (state.lines === 'off' && settings.handError && !state.lesson) shot = strayed(shot, stray, TIP_MAX);
+  if (state.turn) shot = state.turn.asPlayed(shot);
+  else if (state.lines === 'off' && settings.handError && !state.lesson) shot = strayed(shot, stray, TIP_MAX);
   const off = Math.hypot(shot.a, shot.b);
   shot.speed *= gearFactor(state.cue, gear(), off) / gearFactor(state.cue, gear(), tipOffset());
   const grip = gripLimit(spec(), state.chalk);
@@ -2445,7 +2716,7 @@ function contact(speed, byHand, follow, stray = 0) {
   strike(state.balls[0], shot.angle, shot.speed, shot.a, shot.b, shot.elev, shot.jump, shot.endMass, shot.stick);
   follow = heldBack(state.balls[0].stick, sim.events) ?? follow;
   audio.strike(speed, { contact: spec().contact, miscue: slipped });
-  if (slipped) toast('Trượt cơ! Đầu cơ chạm quá xa tâm bi');
+  if (slipped) toast(state.turn ? 'Máy trượt cơ!' : 'Trượt cơ! Đầu cơ chạm quá xa tâm bi');
   acc = 0;
   state.events = [];
   state.watch = watchShot(state.balls);
@@ -2492,7 +2763,7 @@ async function retakeShot() {
   if (!u) { toast('Chưa có cú đánh nào để đánh lại', 1800); return; }
   endDrag();
   // It takes something away from one of two people at the table: neither should do it by a slip of the finger.
-  if (g && !g.solo && !await ask('Đánh lại cú vừa rồi?', 'Bi, lượt, lỗi và bi đã ăn trở về như trước cú đánh.', 'Đánh lại', 'Không')) return;
+  if (g && !g.solo && !g.rival && !await ask('Đánh lại cú vừa rồi?', 'Bi, lượt, lỗi và bi đã ăn trở về như trước cú đánh.', 'Đánh lại', 'Không')) return;
   state.balls = cloneBalls(u.balls);
   drops.restore(u.drops);
   state.shot = { ...u.shot };
@@ -2506,6 +2777,7 @@ async function retakeShot() {
     $('winner').hidden = true;
   }
   state.phase = 'aim';
+  state.watching = false;
   state.stance = u.stance;
   state.pitch = 0;
   applyClothSpeed();
@@ -2521,7 +2793,8 @@ async function retakeShot() {
   syncPlayBar();
   refreshMatchUI();
   state.dirty = true;
-  toast(!g ? 'Bi đã về chỗ cũ, đánh lại nhé' : g.solo === 'qskills' ? 'Bi và điểm đã về như trước. Có đánh lại nên tổng điểm lần này không được lưu.' : `Đánh lại: lượt của ${g.players[g.current].name}`);
+  if (g?.rival) { rivalStandsBack(); }
+  toast(!g ? 'Bi đã về chỗ cũ, đánh lại nhé' : g.rival ? 'Bàn và tỉ số đã về trước cú vừa rồi của bạn. Máy sẽ đánh lại từ đó.' : g.solo === 'qskills' ? 'Bi và điểm đã về như trước. Có đánh lại nên tổng điểm lần này không được lưu.' : `Đánh lại: lượt của ${g.players[g.current].name}`);
 }
 
 const buildReport = () => readShot(state.events, { legal: state.game?.legalFirst(), touching: state.struck?.touching, past: state.watch?.past, ...state.shotCtx });
@@ -2541,7 +2814,7 @@ function placeCueAfterFoul(res) {
 
 /** 8-ball after a foul on the break: the cue ball where it lies, or in hand behind the head string (WPA 4.3 g, h). */
 async function askPlace(g, res) {
-  if (await ask('Lỗi phá bi', `${res.foul.join(', ')}. ${g.players[g.current].name} chọn:`, 'Đánh từ thế này', 'Cầm bi, đặt sau vạch đầu')) g.playFromHere();
+  if (await decide('fromHere', 'Lỗi phá bi', `${res.foul.join(', ')}. ${g.players[g.current].name} chọn:`, 'Đánh từ thế này', 'Cầm bi, đặt sau vạch đầu')) g.playFromHere();
   else placeCueAfterFoul(res);
 }
 
@@ -2549,17 +2822,18 @@ async function askPlace(g, res) {
 async function offerSpot(g) {
   const id = g.ballInHand && g.zone === 'kitchen' && !g.isBreak ? spotOnRequest(state.balls, g.legalFirst()) : null;
   if (id === null) return;
-  if (await ask('Bi đều nằm sau vạch đầu', `${g.players[g.current].name} được xin đặt bi ${id} lên chấm cuối bàn.`, `Đặt bi ${id} lên chấm`, 'Giữ nguyên')) respot([id]);
+  if (await decide('spotBall', 'Bi đều nằm sau vạch đầu', `${g.players[g.current].name} được xin đặt bi ${id} lên chấm cuối bàn.`, `Đặt bi ${id} lên chấm`, 'Giữ nguyên')) respot([id]);
 }
 
 async function finishShot() {
   const g = state.game;
-  countShot();
+  if (!state.turn) countShot();
   recorder.end({ balls: state.balls }); // before anything is spotted or moved
   audio.rolling(0);
   showShotCard();
   // Free play and matches break once. A lesson repeats its shot, so its break power stays as the learner has it.
   if (!state.lesson) endBreakPower();
+  endTurn(); // cue, power and tip are the player's own again
   if (!g) {
     if (state.lesson) { finishLessonShot(); return; }
     if (!state.balls[0].active) place(0, HEAD_SPOT.x, 0);
@@ -2582,6 +2856,7 @@ async function finishShot() {
   else toast(res.message);
 
   if (g.rackOver) {
+    rivalStandsBack();
     if (g.solo === 'qskills' && g.winner !== null && !g.retaken) saveScore(g.total);
     $('winnerText').textContent = g.rackOver.title;
     $('winnerNote').textContent = g.rackOver.text;
@@ -2598,6 +2873,7 @@ async function finishShot() {
     return;
   }
   if (g.winner !== null) {
+    rivalStandsBack();
     $('winnerNote').textContent = g.ending.text;
     $('winnerBtn').textContent = 'Ván mới';
     $('winnerText').textContent = g.ending.title;
@@ -2608,18 +2884,18 @@ async function finishShot() {
   if (res.rerackOffer || res.eightOffer) {
     const name = g.players[g.current].name;
     const why = `${res.foul.length ? `Lỗi: ${res.foul.join(', ')}. ` : ''}${res.rerackOffer ? 'Chưa đủ 4 bi chạm băng và không có bi vào lỗ. ' : ''}`;
-    const accept = await ask(res.rerackOffer ? 'Phá bi không hợp lệ' : 'Bi 8 vào lỗ khi phá', `${why}${name} chọn:`, res.rerackOffer ? 'Chơi tiếp thế bi này' : 'Đặt lại bi 8 và đánh tiếp', 'Xếp lại và phá lại');
-    const self = !accept && res.rerackOffer ? await ask('Xếp lại', `${name} chọn người phá:`, 'Tôi phá', 'Người vừa phá') : true;
+    const accept = await decide(res.rerackOffer ? 'playOn' : 'keepEight', res.rerackOffer ? 'Phá bi không hợp lệ' : 'Bi 8 vào lỗ khi phá', `${why}${name} chọn:`, res.rerackOffer ? 'Chơi tiếp thế bi này' : 'Đặt lại bi 8 và đánh tiếp', 'Xếp lại và phá lại');
+    const self = !accept && res.rerackOffer ? await decide('breakSelf', 'Xếp lại', `${name} chọn người phá:`, 'Tôi phá', 'Người vừa phá') : true;
     if (g.resolveRerack(accept, self).rerack) placeRack(state.matchRack, (Math.random() * 1e9) | 0);
     else if (res.placeOffer) await askPlace(g, res);
   } else if (res.placeOffer) await askPlace(g, res);
   else if (res.handBackOffer) {
-    g.resolveHandBack(await ask('Chưa đủ luật ba bi', `${g.message}`, 'Tôi đánh', 'Trả lượt cho người phá'));
+    g.resolveHandBack(await decide('takeTable', 'Chưa đủ luật ba bi', `${g.message}`, 'Tôi đánh', 'Trả lượt cho người phá'));
     toast(g.message);
   } else if (res.wrongPocket) {
-    g.resolvePushout(await ask('Vào không đúng như đã gọi', `${g.players[g.current].name}: đánh từ thế bi hiện tại hay trả lượt?`, 'Tôi đánh', 'Trả lượt cho đối thủ'));
+    g.resolvePushout(await decide('takeShot', 'Vào không đúng như đã gọi', `${g.players[g.current].name}: đánh từ thế bi hiện tại hay trả lượt?`, 'Tôi đánh', 'Trả lượt cho đối thủ'));
   } else if (res.pushOutDone) {
-    const take = await ask('Push-out', `${g.players[g.current].name}: chơi từ thế bi hiện tại hay trả lượt?`, 'Tôi đánh', 'Trả lượt cho đối thủ');
+    const take = await decide('takeShot', 'Push-out', `${g.players[g.current].name}: chơi từ thế bi hiện tại hay trả lượt?`, 'Tôi đánh', 'Trả lượt cho đối thủ');
     g.resolvePushout(take);
   }
   if (g.kind === 8) await offerSpot(g);
@@ -2629,6 +2905,11 @@ async function finishShot() {
 function resumeAim() {
   state.phase = 'aim';
   applyClothSpeed();
+  if (rivalToPlay()) { state.tipSet = false; state.level = null; state.raise = 0; takeTurns(); return; }
+  rivalStandsBack();
+  state.watching = false;
+  if (state.view === 'cheek' && camera.fov !== 20) { camera.fov = 20; camera.updateProjectionMatrix(); applyCueGhost(); }
+  state.resumed = performance.now();
   if (!state.lesson) state.tipSet = false; // chosen for the shot that was just played
   state.level = null;
   if (state.game) state.raise = 0; // practising a masse means playing it again and again
@@ -2953,7 +3234,7 @@ async function scenarioFromUrl(query) {
 const SIM_DT = 1 / 480;
 let acc = 0;
 function runSimulation(dt) {
-  const rate = state.slowmo ? 0.25 : 1;
+  const rate = state.slowmo && !(state.turn && settings.rivalFast) ? 0.25 : 1;
   const heard = state.events.length;
   runDrops(dt * rate);
   let still = !isMoving(state.balls);
@@ -3009,7 +3290,8 @@ function refreshAim() {
 }
 
 function advanceShot(dt) {
-  if (state.phase === 'aim') {
+  if (state.phase === 'rival') runTurn(dt);
+  else if (state.phase === 'aim') {
     if (state.dirty) refreshAim();
     body.settle(dt);
   } else if (state.phase === 'grip') body.settle(dt, stroke.pull, 45); // smooths over a pointer slower than the screen
@@ -3025,12 +3307,18 @@ function advanceShot(dt) {
     k.t += dt;
     body.setOffset(k.follow(k.t));
     body.watch(state.balls);
+    if (state.turn) {
+      figure.halt(dt);
+      if (body.lifted || k.t > UP_AGAIN) figure.bend(figure.down - dt / BEND_DOWN);
+    }
     runSimulation(dt);
   } else if (state.phase === 'replay') runReplay(dt);
 }
 
+const UP_AGAIN = 1.3; // s the computer stays down on its shot
 const CUE_LINGER = 0.6; // s the cue stays in sight after contact when seen from outside
 function cueShown() {
+  if (state.turn) return !body.lifted;
   if (drag?.kind === 'ball') return false; // the hand is on the ball
   if (state.view === 'cheek') return false; // the cue would pass through the eye
   if (state.view === 'player' && state.stance === 'walking') return false; // it goes along with the player
@@ -3058,6 +3346,7 @@ function moveCamera(dt) {
     const turn = held('KeyA') - held('KeyD');
     if (turn && !(state.view === 'player' && state.stance === 'walking')) setAngle(state.shot.angle + turn * rate * dt);
   }
+  if (state.watching && watchesTurn()) { body.look(dt, { stance: 'watching', still: reducedMotion.matches, crouch: settings.crouch, away: state.away, reach: settings.reach }); return; }
   const away = held('KeyS') - held('KeyW'); // W brings the eye closer in every view, S takes it away
   if (state.view === 'player') {
     if (state.stance === 'walking') body.roam.walk(dt, held('KeyD') - held('KeyA'), -away);
@@ -3102,7 +3391,7 @@ const _seen = new THREE.Matrix4();
 /** A player who sits and thinks looks at a still picture: drawing it again 60 times a second only warms the phone. */
 function showsNews(now) {
   const still = state.phase === 'aim' || state.phase === 'modal';
-  if (!still || state.dirty || drops.moving || drag || keys.size || body.walking) wake();
+  if (!still || state.dirty || drops.moving || drag || keys.size || body.walking || figureMoves()) wake();
   const moved = !_seen.equals(camera.matrixWorld);
   _seen.copy(camera.matrixWorld);
   return moved || now === undefined || now < awake;
@@ -3111,10 +3400,12 @@ function showsNews(now) {
 /** One step of everything. @returns whether it was drawn; without the time it always is */
 function frame(dt, now) {
   const news = showsNews(now);
+  if (state.turn && settings.rivalFast) dt *= FAST;
   if (state.phase !== 'run' && state.phase !== 'replay' && drops.moving) { runDrops(dt); syncMeshes(dt); }
   advanceShot(dt);
   moveCamera(dt);
-  body.draw(dt, { ownEyes: state.view === 'player', cueShown: cueShown() });
+  body.draw(dt, { ownEyes: (state.view === 'player' && !state.turn) || (!!state.turn && !seenFromAbove() && figure.down > HAND_DOWN), cueShown: cueShown() });
+  drawFigure(dt);
   table.update(drawn, cues);
   camera.getWorldDirection(_dir);
   audio.setListener(camera.position.x, -camera.position.z, _dir.x, -_dir.z);
@@ -3170,4 +3461,4 @@ if (document.fullscreenEnabled) {
 }
 
 // Test / debugging hook.
-window.__billiards = { frame, bend, startCharge, releaseCharge, cancelCharge, keys, settings, changeSetting, changeStance, startReplay, stopReplay, retakeShot, toggleTop, toggleReplayTop, body, recorder, audio, applyTier, renderer, scene, applyScenario, retryLesson, playDemo, shareTable, setShow, applyThickness, applyPocket, cheekAt, setCheek, state, setPreset, startMatch, startSolo, takeCue, shoot, setTip, setView, setLines, camera, controls, POCKETS, RACK_KINDS, groupOf };
+window.__billiards = { frame, bend, startCharge, releaseCharge, cancelCharge, keys, settings, changeSetting, changeStance, startReplay, stopReplay, retakeShot, toggleTop, toggleReplayTop, body, recorder, audio, applyTier, renderer, scene, applyScenario, retryLesson, playDemo, shareTable, setShow, applyThickness, applyPocket, cheekAt, setCheek, state, setPreset, startMatch, startSolo, takeCue, shoot, setTip, setView, setLines, figure, thinker, camera, controls, POCKETS, RACK_KINDS, groupOf };

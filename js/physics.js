@@ -279,6 +279,7 @@ export function rollVelocity(b) {
 
 function advance(b, dt, events, tNow) {
   if (dt <= 0) return;
+  if (atRest(b) && b.wx === 0 && b.wy === 0 && b.wz === 0 && b.z === 0 && !(b.fall > 0)) return; // most balls, most of the time
   if (b.fall > 0) { // past the edge of a hole: nothing under it, so nothing slows it (see overHole)
     b.x += b.vx * dt;
     b.y += b.vy * dt;
@@ -430,6 +431,7 @@ function bounceOffJaws(b, events, t) {
   for (const k of KNUCKLES) {
     const dx = b.x - k.x;
     const dy = b.y - k.y;
+    if (Math.abs(dx) >= min || Math.abs(dy) >= min) continue; // far from most of them
     const d = Math.hypot(dx, dy);
     if (d >= min || d < 1e-9) continue;
     b.x = k.x + (dx / d) * min;
@@ -437,6 +439,7 @@ function bounceOffJaws(b, events, t) {
     cushion(b, dx / d, dy / d, events, t, true);
   }
   for (const f of FACINGS) {
+    if (Math.abs(b.x - f.x) > 0.13 || Math.abs(b.y - f.y) > 0.13) continue;
     const gap = facingGap(b, f);
     if (gap >= -1e-9 || gap < -R || !onFacing(b.x, b.y, f)) continue;
     b.x -= gap * f.nx;

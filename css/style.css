@@ -546,3 +546,21 @@ body.replay #tipBox, body.replay #poseToggle { display: none; }
 #panel .topbar + .seg { margin-top: -6px; }
 #panel .iconRow button { min-width: 40px; }
 #panel > * { flex: none; }
+
+/* v9: the computer at the table. The bar keeps its place, unseen, so that the picture does not jump */
+dialog label.mode.wide { grid-column: 1 / -1; grid-template-columns: auto 1fr; }
+.mode.wide .ico { grid-row: 1 / 3; }
+#menu #levelNote { margin-top: 8px; }
+.pills.four label { padding: 4px; font-size: 14px; text-align: center; line-height: 1.2; }
+#rivalBar { display: none; }
+body.rival #rivalBar {
+  position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%) translateX(var(--shift)); z-index: 5;
+  display: flex; align-items: center; gap: 14px; padding: 8px 8px 8px 16px; width: max-content; max-width: calc(100vw - 16px);
+}
+#rivalSays { margin: 0; font-weight: 600; }
+#hurry { min-height: 44px; white-space: nowrap; flex: none; }
+#hurry[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+body.rival #playBar { visibility: hidden; }
+body.rival #crouchBox, body.rival #raiseCard, body.rival #poseToggle, body.rival #walkPad, body.rival #hint, body.rival #tipBox { display: none !important; }
+@media (max-width: 760px) { body.rival #rivalBar { bottom: calc(12px + env(safe-area-inset-bottom)); } }
+body.replay #rivalBar { display: none; }

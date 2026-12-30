@@ -51,6 +51,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   shaft: DEFAULT_GEAR.shaft,
   clothSpeed: 'medium',
   autoChalk: true,
+  rivalFast: false, // the computer's turn at three times its pace
   handError: true, // with no assistance, a stroke pushed sideways hits the ball off the mark
 });
 
@@ -62,7 +63,7 @@ export function normalizeSettings(raw) {
   for (const [key, [lo, hi]] of Object.entries(RANGES)) {
     if (typeof raw[key] === 'number' && Number.isFinite(raw[key])) out[key] = Math.max(lo, Math.min(hi, raw[key]));
   }
-  for (const key of ['glove', 'muted', 'ghost', 'marks', 'autoChalk', 'handError', 'details']) if (typeof raw[key] === 'boolean') out[key] = raw[key];
+  for (const key of ['glove', 'muted', 'ghost', 'marks', 'autoChalk', 'handError', 'details', 'rivalFast']) if (typeof raw[key] === 'boolean') out[key] = raw[key];
   return out;
 }
 

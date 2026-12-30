@@ -175,18 +175,18 @@ const THROAT = 0.03; // m along the facings: about where the ball drops
  * ball furthest from the jaws, at the knuckles and where the facings have closed in on it. Aiming at the hole centre
  * clips the near knuckle on shallow approaches.
  */
-function mouthAimPoint(target, pocket) {
+export function mouthAimPoint(target, pocket) {
   const fs = FACINGS.filter((f) => Math.hypot(f.x - pocket.x, f.y - pocket.y) < 0.2);
-  if (fs.length !== 2) return pocket;
+  if (fs.length !== 2) return { x: pocket.x, y: pocket.y, room: 0 };
   const jaws = fs.flatMap((f) => [f, { x: f.x + THROAT * f.dx, y: f.y + THROAT * f.dy }]);
   let best = pocket;
-  let bestScore = -Infinity;
+  let bestScore = -Infinity; // m from the line through the middle of the ball to the nearest jaw
   for (let s = 0.1; s <= 0.9; s += 0.02) {
     const p = { x: fs[0].x + (fs[1].x - fs[0].x) * s, y: fs[0].y + (fs[1].y - fs[0].y) * s };
     const score = Math.min(...jaws.map((k) => lineDist(target, p, k)));
     if (score > bestScore) { bestScore = score; best = p; }
   }
-  return best;
+  return { x: best.x, y: best.y, room: bestScore };
 }
 
 /**

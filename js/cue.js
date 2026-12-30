@@ -90,6 +90,9 @@ const PLAY_LOOK = { cap: '#2c62b8', side: '#6b4a30', ferrule: '#efe9da', accent:
 /** The break cue is told apart at the end the player looks at: hard pale tip, dark ferrule, blue rings. */
 export const BREAK_LOOK = { cap: '#d8d2c0', side: '#c9c2ae', ferrule: '#1b1d22', accent: '#1f4f9e' };
 
+/** The computer's own cue. */
+export const RIVAL_LOOK = { cap: '#2f7a55', side: '#6b4a30', ferrule: '#efe9da', accent: '#1d6b4a' };
+
 /**
  * Playing cue: maple shaft, white ferrule, blue tip, black butt with linen wrap and red ring accents.
  * userData.setFront({ mm, dark }) changes the tip size and the shaft.

@@ -144,6 +144,7 @@ export function createGame({ kind, players = ['Người chơi 1', 'Người chơ
     onTable,
     winner: null,
     ending: null, // { title, text } of the rack that ended last
+    dry: 0, // shots in a row in this rack without a ball down: a stalemate shows in it (1.13)
     pendingRerack: false,
     pendingHandBack: false, // the break broke the three-ball rule and the opponent has not chosen yet
     pendingPushout: null, // {pusher}
@@ -153,7 +154,7 @@ export function createGame({ kind, players = ['Người chơi 1', 'Người chơ
   /** A fresh rack for `who` to break. Fouls in a row are counted within one rack (3.13). */
   function deal(who, message) {
     Object.assign(g, {
-      current: who, breaker: who, isBreak: true, ballInHand: true, zone, mayPushOut: false, rackOver: null,
+      current: who, breaker: who, isBreak: true, ballInHand: true, zone, mayPushOut: false, rackOver: null, dry: 0,
       pendingRerack: false, pendingHandBack: false, pendingPushout: null, message,
     });
     g.onTable.clear();
@@ -303,6 +304,7 @@ export function createGame({ kind, players = ['Người chơi 1', 'Người chơ
 
   g.endShot = (report) => {
     if (g.winner !== null || g.rackOver) return null;
+    g.dry = report.pocketed.length ? 0 : g.dry + 1;
     if (g.isBreak) return endBreak(report);
 
     const me = g.current;

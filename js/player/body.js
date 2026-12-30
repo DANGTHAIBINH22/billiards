@@ -50,6 +50,7 @@ export function createBody({ camera, cues }) {
   let stood = STEP.usual; // m from the cue ball, likewise
   let leaned = REACH.usual; // the same when down
   const roam = createRoam();
+  let seat = null; // the eye while someone else is at the table
 
   /**
    * Take position for the current table and shot. Call whenever either changes, never after the strike.
@@ -101,6 +102,7 @@ export function createBody({ camera, cues }) {
   function target(stance, fov, pitch) {
     const down = stance === 'down';
     const scale = fov / STANCE_FOV.down; // one setting for all stances
+    if (stance === 'watching' && seat) return seat;
     if (stance === 'walking') return roam.eye(verticalFov('standing', STANCE_FOV.standing * scale, camera.aspect));
     return eyeFor(stance, address, address.angle, {
       fov: down ? fov : STANCE_FOV.standing * scale, aspect: camera.aspect, pitch, elev: elevation, crouch: bent, mirror: bridge?.mirror ?? lefty, away: stood, reach: leaned,
@@ -132,6 +134,11 @@ export function createBody({ camera, cues }) {
     /** Seconds until the eye is where the stance wants it. */
     get walkLeft() { return (1 - walk) * walkTime; },
     get offset() { return offset; },
+    /** Hand and cue have been taken away from a ball that came back. */
+    get lifted() { return lifted; },
+    get seat() { return seat; },
+    /** Where the player watches from: an eye as in stance.js. */
+    sit(eyeThere) { seat = eyeThere; },
     setHand(h) { hand = h; },
     setUp,
 

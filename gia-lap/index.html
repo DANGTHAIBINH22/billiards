@@ -57,6 +57,12 @@
   <link rel="modulepreload" href="/js/player/charge.js">
   <link rel="modulepreload" href="/js/keys.js">
   <link rel="modulepreload" href="/js/player/settings.js">
+  <link rel="modulepreload" href="/js/rival/levels.js">
+  <link rel="modulepreload" href="/js/rival/rival.js">
+  <link rel="modulepreload" href="/js/rival/figure.js">
+  <link rel="modulepreload" href="/js/rival/stand.js">
+  <link rel="modulepreload" href="/js/rival/think.js">
+  <link rel="modulepreload" href="/js/rival/see.js">
 </head>
 <body>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -68,6 +74,7 @@
       <symbol id="i-full" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
       <symbol id="i-practice" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.5"/><path d="M12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4"/></symbol>
       <symbol id="i-two" viewBox="0 0 24 24"><circle cx="8" cy="8.5" r="3"/><circle cx="16.5" cy="9.5" r="2.5"/><path d="M2.5 19c.4-3.4 2.6-5.2 5.5-5.2s5.1 1.8 5.5 5.2M15.5 14.2c3.2-.4 5.5 1.3 6 4.8"/></symbol>
+      <symbol id="i-rival" viewBox="0 0 24 24"><rect x="4.5" y="8" width="15" height="11" rx="3"/><path d="M12 8V4.5M9 13v.6M15 13v.6M9.5 16.2h5M2.5 12.5v3M21.5 12.5v3"/></symbol>
       <symbol id="i-ghost" viewBox="0 0 24 24"><path d="M5 20V11a7 7 0 0 1 14 0v9l-2.3-1.8L14.3 20 12 18.2 9.7 20l-2.4-1.8z"/><path d="M9.5 10.5v.8M14.5 10.5v.8"/></symbol>
       <symbol id="i-score" viewBox="0 0 24 24"><path d="M5 20V11M10 20V6M15 20v-6M20 20V9"/></symbol>
     </defs>
@@ -278,6 +285,12 @@
     </span>
   </section>
 
+  <!-- In place of the bar while the computer is at the table -->
+  <section id="rivalBar" class="card" aria-label="Lượt của máy">
+    <p id="rivalSays" role="status"></p>
+    <button id="hurry" aria-pressed="false" title="Phím Space">Nhanh ×3</button>
+  </section>
+
   <!-- Where the tip meets the ball, large enough for a finger. Opened from the small ball on the bar -->
   <section id="tipBox" class="card" aria-label="Điểm chạm trên bi cái (áp phê)" hidden>
     <canvas id="tipPad" width="200" height="200" aria-label="Chọn điểm chạm trên bi cái"></canvas>
@@ -449,6 +462,7 @@
     <form method="dialog" id="menuForm">
       <h2>Chơi gì hôm nay?</h2>
       <div class="modes" role="radiogroup" aria-label="Chế độ">
+        <label class="mode wide"><input type="radio" name="mode" value="rival"><svg class="ico" aria-hidden="true"><use href="#i-rival"/></svg><b>Đấu với máy</b><span>Trọn trận, chọn mức dễ hay khó</span></label>
         <label class="mode"><input type="radio" name="mode" value="practice" checked><svg class="ico" aria-hidden="true"><use href="#i-practice"/></svg><b>Luyện tập</b><span>Tự đặt thế bi, có đường ngắm</span></label>
         <label class="mode"><input type="radio" name="mode" value="match"><svg class="ico" aria-hidden="true"><use href="#i-two"/></svg><b>Hai người</b><span>8, 9, 10 bi, đúng luật WPA</span></label>
         <label class="mode"><input type="radio" name="mode" value="ghost"><svg class="ico" aria-hidden="true"><use href="#i-ghost"/></svg><b>Đấu bóng ma</b><span>Một mình, dọn sạch bàn thì thắng</span></label>
@@ -473,6 +487,16 @@
           <label><input type="radio" name="race" value="9"> 9</label>
         </div>
       </fieldset>
+      <fieldset id="level" hidden>
+        <legend>Máy đánh mức</legend>
+        <div class="pills four">
+          <label><input type="radio" name="level" value="new">Mới chơi</label>
+          <label><input type="radio" name="level" value="casual" checked>Phong trào</label>
+          <label><input type="radio" name="level" value="good">Khá</label>
+          <label><input type="radio" name="level" value="pro">Cao thủ</label>
+        </div>
+        <p class="note" id="levelNote"></p>
+      </fieldset>
       <div class="names" id="names" hidden>
         <input name="p0" placeholder="Tên người chơi 1" maxlength="18" value="Người chơi 1">
         <input name="p1" placeholder="Tên người chơi 2" maxlength="18" value="Người chơi 2">
@@ -488,9 +512,9 @@
       </fieldset>
       <fieldset id="opener" hidden>
         <legend>Phá ván đầu, sau đó thay phiên</legend>
-        <div class="radioRow">
-          <label><input type="radio" name="opener" value="0" checked> Người 1</label>
-          <label><input type="radio" name="opener" value="1"> Người 2</label>
+        <div class="radioRow" id="openers">
+          <label><input type="radio" name="opener" value="0" checked> <span>Người 1</span></label>
+          <label><input type="radio" name="opener" value="1"> <span>Người 2</span></label>
           <label><input type="radio" name="opener" value="draw"> Bốc thăm</label>
         </div>
       </fieldset>

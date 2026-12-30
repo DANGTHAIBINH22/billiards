@@ -235,6 +235,14 @@ export async function loadHand(url = '/assets/hand/', fetcher = fetch) {
       pose({ ...shown }, lift);
     },
     get swapping() { return swap > 0; },
+    /** The arm in its sleeve belongs to the player's own eyes; someone else's comes with the rest of them. */
+    showArm(on) { sleeve.visible = on; },
+    /** Where the wrist is in the world, or null without a hand on the table. */
+    wrist() {
+      if (!group.visible) return null;
+      group.updateMatrixWorld();
+      return { at: sleeve.localToWorld(new THREE.Vector3(-0.1, 0, 0)) };
+    },
     setLook({ glove, skin }) {
       material.userData.uniforms.uGlove.value = glove ? 1 : 0;
       material.userData.uniforms.uSkin.value.set(SKINS[skin] ?? SKINS.tan);
