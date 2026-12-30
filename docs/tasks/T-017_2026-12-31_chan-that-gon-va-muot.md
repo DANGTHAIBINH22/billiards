@@ -2,7 +2,7 @@
 
 | Status | Quy mô | Ngày tạo | Cập nhật | Liên quan |
 |---|---|---|---|---|
-| Xong trên nhánh `cloud/chan-that-va-muot`, chờ đồng ý để lên trang thật | L | 2026-12-31 | 2026-12-31 | T-008, T-012, T-015, T-016 |
+| Done, lên trang thật 2026-12-31 00:57 | L | 2026-12-31 | 2026-12-31 | T-008, T-012, T-015, T-016 |
 
 ## 1. Yêu cầu
 "xem xét ra soát và cải tiến độ chân thật, chuẩn vật lý. kể cả giao diện nhưng cái nào thừa thấy vô lý thì bỏ nâng cấp những cái cần thiết. làm game mượt nhất để có thể bán kiếm tiền"
