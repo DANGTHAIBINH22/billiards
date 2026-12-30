@@ -3,16 +3,81 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <link rel="icon" href="data:,">
-  <title>Giả lập · Bida 3D Pro</title>
+  <meta name="theme-color" content="#0e1116">
+  <link rel="icon" href="/assets/icon/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/icon/icon-180.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Bida 3D">
+  <title>Chơi · Bida 3D Pro</title>
   <meta name="description" content="Bida 3D: luyện góc cắt, áp phê, gậy nhảy; chơi 2 người luật WPA 8/9/10 bi.">
   <link rel="stylesheet" href="/css/tokens.css">
   <link rel="stylesheet" href="/css/style.css">
   <script type="importmap">{ "imports": { "three": "/vendor/three.module.min.js" } }</script>
+  <!-- Every module at once instead of one after the other; tests/page.test.js keeps the list complete -->
+  <link rel="modulepreload" href="/js/main.js">
+  <link rel="modulepreload" href="/vendor/three.module.min.js">
+  <link rel="modulepreload" href="/vendor/OrbitControls.js">
+  <link rel="modulepreload" href="/js/physics.js">
+  <link rel="modulepreload" href="/js/contact.js">
+  <link rel="modulepreload" href="/js/aim.js">
+  <link rel="modulepreload" href="/js/table.js">
+  <link rel="modulepreload" href="/js/quality.js">
+  <link rel="modulepreload" href="/js/table-marks.js">
+  <link rel="modulepreload" href="/js/racks.js">
+  <link rel="modulepreload" href="/js/shading.js">
+  <link rel="modulepreload" href="/js/table-style.js">
+  <link rel="modulepreload" href="/js/table-modern.js">
+  <link rel="modulepreload" href="/js/env.js">
+  <link rel="modulepreload" href="/vendor/ltc.js">
+  <link rel="modulepreload" href="/js/balls.js">
+  <link rel="modulepreload" href="/js/cue.js">
+  <link rel="modulepreload" href="/js/draw.js">
+  <link rel="modulepreload" href="/js/rules.js">
+  <link rel="modulepreload" href="/js/scenario.js">
+  <link rel="modulepreload" href="/js/player/cue-pose.js">
+  <link rel="modulepreload" href="/js/lesson.js">
+  <link rel="modulepreload" href="/js/site/access.js">
+  <link rel="modulepreload" href="/js/site/progress.js">
+  <link rel="modulepreload" href="/js/site/catalog.js">
+  <link rel="modulepreload" href="/js/audio.js">
+  <link rel="modulepreload" href="/js/drops.js">
+  <link rel="modulepreload" href="/js/replay.js">
+  <link rel="modulepreload" href="/js/hand/hand.js">
+  <link rel="modulepreload" href="/js/hand/rig.js">
+  <link rel="modulepreload" href="/js/hand/bridge.js">
+  <link rel="modulepreload" href="/js/player/body.js">
+  <link rel="modulepreload" href="/js/player/roam.js">
+  <link rel="modulepreload" href="/js/player/stance.js">
+  <link rel="modulepreload" href="/js/gear.js">
+  <link rel="modulepreload" href="/js/solo.js">
+  <link rel="modulepreload" href="/js/player/stroke.js">
+  <link rel="modulepreload" href="/js/player/charge.js">
+  <link rel="modulepreload" href="/js/keys.js">
+  <link rel="modulepreload" href="/js/player/settings.js">
 </head>
 <body>
-  <h1 class="sr-only">Giả lập bida 3D</h1>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/></symbol>
+      <symbol id="i-muted" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h9M17 17h3"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="15" cy="17" r="2"/></symbol>
+      <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M9.7 9.7a2.4 2.4 0 1 1 3.3 2.2c-.7.3-1 .8-1 1.6M12 16.4v.1"/></symbol>
+      <symbol id="i-full" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
+      <symbol id="i-practice" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.5"/><path d="M12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4"/></symbol>
+      <symbol id="i-two" viewBox="0 0 24 24"><circle cx="8" cy="8.5" r="3"/><circle cx="16.5" cy="9.5" r="2.5"/><path d="M2.5 19c.4-3.4 2.6-5.2 5.5-5.2s5.1 1.8 5.5 5.2M15.5 14.2c3.2-.4 5.5 1.3 6 4.8"/></symbol>
+      <symbol id="i-ghost" viewBox="0 0 24 24"><path d="M5 20V11a7 7 0 0 1 14 0v9l-2.3-1.8L14.3 20 12 18.2 9.7 20l-2.4-1.8z"/><path d="M9.5 10.5v.8M14.5 10.5v.8"/></symbol>
+      <symbol id="i-score" viewBox="0 0 24 24"><path d="M5 20V11M10 20V6M15 20v-6M20 20V9"/></symbol>
+    </defs>
+  </svg>
+  <h1 class="sr-only">Bida 3D</h1>
   <div id="stage"></div>
+  <div id="boot" role="status">
+    <span class="bootBall" aria-hidden="true"></span>
+    <p id="bootText">Đang dựng bàn…</p>
+  </div>
 
   <!-- Scoreboard (match mode) -->
   <section id="score" class="card" hidden aria-live="polite">
@@ -38,56 +103,35 @@
       <p id="lessonNote"></p>
     </div>
     <div class="actions two">
-      <button id="lessonShoot" class="primary">Bắn</button>
       <button id="lessonRetry" class="primary" hidden>Thử lại</button>
       <button id="lessonDemo">Xem cú mẫu</button>
     </div>
   </section>
 
-  <section id="hud" class="card" aria-live="polite">
-    <h2>Phân tích cú đánh</h2>
+  <section id="hud" class="card" aria-live="polite" aria-label="Phân tích cú đánh">
     <dl id="metrics" class="metrics"></dl>
     <p id="verdict"></p>
     <p id="tips"></p>
+    <button id="hudMore" aria-expanded="false" aria-controls="metrics">Thêm số liệu</button>
   </section>
 
   <div id="cutLabel" class="tag" hidden></div>
   <div id="toast" role="status"></div>
-  <div id="hint">Kéo chuột trái: ngắm · Chuột phải: xoay camera · Lăn chuột: zoom · Space: bắn · L: đường bi · 1-5: góc nhìn</div>
+  <div id="hint"></div>
 
   <aside id="panel" class="card">
     <div class="topbar">
       <a id="homeLink" class="homeLink" href="/">← Trang chính</a>
-      <button id="menuBtn">☰ Ván mới</button>
+      <button id="menuBtn">Ván mới</button>
       <span class="iconRow">
-        <button class="muteBtn" aria-label="Tắt tiếng" aria-pressed="false">🔊</button>
-        <button class="settingsBtn" aria-label="Cài đặt">⚙</button>
+        <button class="helpBtn" aria-label="Cách chơi và phím bấm" title="Phím H"><svg class="ico" aria-hidden="true"><use href="#i-help"/></svg></button>
+        <button id="fullBtn" aria-label="Toàn màn hình" hidden><svg class="ico" aria-hidden="true"><use href="#i-full"/></svg></button>
       </span>
-      <div class="seg" id="views" role="group" aria-label="Góc nhìn">
-        <button data-view="persp" class="on" title="Phím 1">3D</button>
-        <button data-view="top" title="Phím 2: nhìn từ trên, bấm lần nữa để quay lại">Trên</button>
-        <button data-view="player" title="Phím 3: cúi, phím 4: đứng">Người chơi</button>
-        <button data-view="cheek" title="Phím 5">Ngắm má</button>
-      </div>
     </div>
-
-    <div class="group">
-      <h3>Điểm chạm đầu cơ (áp phê)</h3>
-      <div class="tipRow">
-        <canvas id="tipPad" width="160" height="160" aria-label="Chọn điểm chạm trên bi cái"></canvas>
-        <div class="tipSide">
-          <div id="tipReadout" class="readout"></div>
-          <div class="chips" id="tipPresets">
-            <button data-tip="0,0">Giữa</button>
-            <button data-tip="0,0.4" title="Cule (đẩy): đánh trên tâm, bi cái lăn theo">Cule</button>
-            <button data-tip="0,-0.4" title="Trô (kéo): đánh dưới tâm, bi cái lùi lại">Trô</button>
-            <button data-tip="-0.4,0">Trái</button>
-            <button data-tip="0.4,0">Phải</button>
-          </div>
-        </div>
-      </div>
-      <label for="lift">Cầu tay cao, thấp (phím ↑ ↓) <output id="liftOut"></output></label>
-      <input id="lift" type="range" min="-14" max="14" step="1">
+    <div class="seg" id="views" role="group" aria-label="Góc nhìn">
+      <button data-view="player" title="Phím 3: cúi, phím 4: đứng">Người chơi</button>
+      <button data-view="persp" class="on" title="Phím 1">Toàn bàn</button>
+      <button data-view="cheek" title="Phím 5">Ngắm má</button>
     </div>
 
     <!-- The numbers of the analysis card, where a small screen has no room for the card -->
@@ -103,9 +147,6 @@
         <input id="angle" type="range" min="-180" max="180" step="0.05" value="0">
         <button id="anglePlus" aria-label="Tăng 0.1 độ">+</button>
       </div>
-      <label for="power">Lực đánh <output id="powerOut"></output></label>
-      <input id="power" type="range" min="1" max="100" step="1" value="35">
-      <label class="check" id="breakPowerBox" hidden><input id="breakPower" type="checkbox"> Lực phá (thang lực tới 10,5 m/s)</label>
       <div id="raiseBox">
         <label for="raise">Dựng cơ (massé) <output id="raiseOut"></output></label>
         <input id="raise" type="range" min="2" max="85" step="1">
@@ -125,12 +166,11 @@
       </div>
     </div>
 
-    <div class="group" id="cheekGroup">
-      <h3>Ngắm má bi</h3>
+    <details class="group" id="cheekGroup">
+      <summary>Ngắm má bi và lỗ</summary>
       <label class="check"><input id="cheekMode" type="checkbox"> Kéo má bi trên bàn (phím T)</label>
       <label class="check"><input id="showDeg" type="checkbox" checked> Hiện góc (độ) trên bi mục tiêu (phím G)</label>
       <label class="check"><input id="showCheek" type="checkbox" checked> Hiện má bi trên bi mục tiêu (phím M)</label>
-      <label class="check"><input id="ghostCue" type="checkbox" checked> Bi cái trong suốt ở góc nhìn "Ngắm má"</label>
       <div id="cheekReadout" class="readout"></div>
       <div class="chips" id="thickChips">
         <button data-t="1">1/1</button><button data-t="0.75">3/4</button><button data-t="0.5">1/2</button>
@@ -150,7 +190,7 @@
         </div>
       </div>
       <p class="note">Góc ↔ má: 0° = 1/1 · 15° ≈ 3/4 · 30° = 1/2 · 49° ≈ 1/4 · 60° ≈ 1/8</p>
-    </div>
+    </details>
 
     <div class="group" id="linesGroup">
       <h3>Mức trợ giúp</h3>
@@ -201,11 +241,7 @@
     </div>
     <button id="stalemate" hidden>Ván bế tắc: xếp lại</button>
 
-    <div class="actions">
-      <button id="shoot" class="primary">Bắn (Space)</button>
-      <button id="undo" title="Phím Z: đưa bi về trước cú vừa đánh">Đánh lại</button>
-      <button id="reset">Đặt lại</button>
-    </div>
+    <button id="reset">Xếp lại thế bi ban đầu</button>
     <label class="check"><input id="slowmo" type="checkbox"> Quay chậm ¼×</label>
   </aside>
 
@@ -222,7 +258,7 @@
 
   <!-- Everything needed to play from the player's own eyes -->
   <section id="playBar" class="card" aria-label="Chơi" hidden>
-    <span class="tipWrap"><canvas id="tipMini" width="64" height="64" aria-label="Chọn điểm chạm trên bi cái"></canvas><output id="slipMini" hidden></output></span>
+    <span class="tipWrap"><button id="tipOpen" aria-expanded="false" aria-controls="tipBox" aria-label="Điểm chạm trên bi cái (áp phê)" title="Điểm chạm trên bi cái (áp phê)"><canvas id="tipMini" width="64" height="64"></canvas></button><output id="slipMini" hidden></output></span>
     <button id="stance">Cúi xuống</button>
     <button id="roam" aria-pressed="false" aria-label="Đi quanh bàn" title="Phím V">Đi quanh</button>
     <div class="seg" id="bridge" role="group" aria-label="Kiểu cầu tay">
@@ -234,13 +270,33 @@
       <input id="powerMini" type="range" min="1" max="100" step="1" value="35">
     </div>
     <button id="chalkMini" title="Bôi lơ (phím X)" hidden>Lơ</button>
-    <button id="breakMini" aria-pressed="false" hidden>Lực phá</button>
-    <button id="shootMini" class="primary">Bắn</button>
+    <button id="breakMini" aria-pressed="false" title="Cầm cơ phá, thang lực tới 10,5 m/s" hidden>Lực phá</button>
+    <button id="shootMini" class="primary" title="Phím Space">Bắn</button>
     <span class="iconRow">
-      <button class="muteBtn" aria-label="Tắt tiếng" aria-pressed="false">🔊</button>
-      <button class="settingsBtn" aria-label="Cài đặt">⚙</button>
+      <button class="muteBtn" aria-label="Tắt tiếng" aria-pressed="false"><svg class="ico" aria-hidden="true"><use href="#i-sound"/></svg></button>
+      <button class="settingsBtn" aria-label="Cài đặt"><svg class="ico" aria-hidden="true"><use href="#i-settings"/></svg></button>
     </span>
   </section>
+
+  <!-- Where the tip meets the ball, large enough for a finger. Opened from the small ball on the bar -->
+  <section id="tipBox" class="card" aria-label="Điểm chạm trên bi cái (áp phê)" hidden>
+    <canvas id="tipPad" width="200" height="200" aria-label="Chọn điểm chạm trên bi cái"></canvas>
+    <div class="tipSide">
+      <div id="tipReadout" class="readout"></div>
+      <div class="chips" id="tipPresets">
+        <button data-tip="0,0">Giữa</button>
+        <button data-tip="0,0.4" title="Cule (đẩy): đánh trên tâm, bi cái lăn theo">Cule</button>
+        <button data-tip="0,-0.4" title="Trô (kéo): đánh dưới tâm, bi cái lùi lại">Trô</button>
+        <button data-tip="-0.4,0">Trái</button>
+        <button data-tip="0.4,0">Phải</button>
+      </div>
+      <label for="lift">Cầu tay <output id="liftOut"></output></label>
+      <input id="lift" type="range" min="-14" max="14" step="1" title="Phím mũi tên lên và xuống">
+    </div>
+  </section>
+
+  <!-- A small screen folds the sliders of the stance behind this -->
+  <button id="poseToggle" aria-expanded="false" hidden>Tư thế <span>xa gần · tay · mắt</span></button>
 
   <!-- How far the eye is from the cue ball, down as well as standing -->
   <label id="crouchBox" class="card" hidden>
@@ -375,44 +431,60 @@
           </select>
         </label>
       </fieldset>
+      <button type="button" class="helpBtn wide">Cách chơi và phím bấm</button>
       <button class="primary">Xong</button>
+    </form>
+  </dialog>
+
+  <dialog id="help">
+    <form method="dialog">
+      <h2>Cách chơi</h2>
+      <div id="helpBody"></div>
+      <button class="primary">Đóng</button>
     </form>
   </dialog>
 
   <!-- New game -->
   <dialog id="menu">
     <form method="dialog" id="menuForm">
-      <h2>Bida 3D Pro</h2>
-      <fieldset>
-        <legend>Chế độ</legend>
-        <label><input type="radio" name="mode" value="practice" checked> Luyện tập</label>
-        <label><input type="radio" name="mode" value="match"> Ván 2 người (luật WPA)</label>
-        <label><input type="radio" name="mode" value="ghost"> Một mình: đấu bóng ma</label>
-        <label><input type="radio" name="mode" value="qskills"> Một mình: kiểm tra Q-Skills</label>
-        <p class="note" id="modeNote" hidden></p>
-      </fieldset>
+      <h2>Chơi gì hôm nay?</h2>
+      <div class="modes" role="radiogroup" aria-label="Chế độ">
+        <label class="mode"><input type="radio" name="mode" value="practice" checked><svg class="ico" aria-hidden="true"><use href="#i-practice"/></svg><b>Luyện tập</b><span>Tự đặt thế bi, có đường ngắm</span></label>
+        <label class="mode"><input type="radio" name="mode" value="match"><svg class="ico" aria-hidden="true"><use href="#i-two"/></svg><b>Hai người</b><span>8, 9, 10 bi, đúng luật WPA</span></label>
+        <label class="mode"><input type="radio" name="mode" value="ghost"><svg class="ico" aria-hidden="true"><use href="#i-ghost"/></svg><b>Đấu bóng ma</b><span>Một mình, dọn sạch bàn thì thắng</span></label>
+        <label class="mode"><input type="radio" name="mode" value="qskills"><svg class="ico" aria-hidden="true"><use href="#i-score"/></svg><b>Chấm điểm tay nghề</b><span>10 lượt, tối đa 200 điểm</span></label>
+      </div>
+      <p class="note" id="modeNote" hidden></p>
       <fieldset id="ruleSet">
         <legend>Môn chơi</legend>
-        <label><input type="radio" name="kind" value="8" checked> 8-ball (trơn/sọc)</label>
-        <label><input type="radio" name="kind" value="9"> 9-ball</label>
-        <label><input type="radio" name="kind" value="10"> 10-ball</label>
-      </fieldset>
-      <fieldset id="rack9" hidden>
-        <legend>Khuôn 9 bi</legend>
-        <label><input type="radio" name="rack9" value="9high" checked> Xếp cao: bi 9 trên chấm cuối bàn (luật WPA hiện nay)</label>
-        <label><input type="radio" name="rack9" value="9low"> Xếp thấp: bi 1 trên chấm cuối bàn (kiểu cũ)</label>
-        <label id="threeBall"><input type="checkbox" name="threeBall" checked> Luật ba bi (WPA): phá phải có ít nhất 3 bi vào lỗ hoặc qua vạch đầu bàn</label>
-        <label id="box"><input type="checkbox" name="box" checked> Phá trong break box (World Nineball Tour; WPA không bắt buộc)</label>
+        <div class="pills">
+          <label><input type="radio" name="kind" value="8" checked>8 bi</label>
+          <label><input type="radio" name="kind" value="9">9 bi</label>
+          <label><input type="radio" name="kind" value="10">10 bi</label>
+        </div>
       </fieldset>
       <fieldset id="race" hidden>
         <legend>Chạm mấy ván</legend>
-        <div class="radioRow">
+        <div class="pills">
           <label><input type="radio" name="race" value="1"> 1</label>
           <label><input type="radio" name="race" value="3"> 3</label>
           <label><input type="radio" name="race" value="5" checked> 5</label>
           <label><input type="radio" name="race" value="7"> 7</label>
           <label><input type="radio" name="race" value="9"> 9</label>
         </div>
+      </fieldset>
+      <div class="names" id="names" hidden>
+        <input name="p0" placeholder="Tên người chơi 1" maxlength="18" value="Người chơi 1">
+        <input name="p1" placeholder="Tên người chơi 2" maxlength="18" value="Người chơi 2">
+      </div>
+      <details id="rulesMore" hidden>
+        <summary>Khuôn bi và luật phá</summary>
+      <fieldset id="rack9" hidden>
+        <legend>Khuôn 9 bi</legend>
+        <label><input type="radio" name="rack9" value="9high" checked> Xếp cao: bi 9 trên chấm cuối bàn (luật WPA hiện nay)</label>
+        <label><input type="radio" name="rack9" value="9low"> Xếp thấp: bi 1 trên chấm cuối bàn (kiểu cũ)</label>
+        <label id="threeBall"><input type="checkbox" name="threeBall" checked> Luật ba bi (WPA): phá phải có ít nhất 3 bi vào lỗ hoặc qua vạch đầu bàn</label>
+        <label id="box"><input type="checkbox" name="box" checked> Phá trong break box (World Nineball Tour; WPA không bắt buộc)</label>
       </fieldset>
       <fieldset id="opener" hidden>
         <legend>Phá ván đầu, sau đó thay phiên</legend>
@@ -422,11 +494,9 @@
           <label><input type="radio" name="opener" value="draw"> Bốc thăm</label>
         </div>
       </fieldset>
-      <div class="names" id="names" hidden>
-        <input name="p0" placeholder="Tên người chơi 1" maxlength="18" value="Người chơi 1">
-        <input name="p1" placeholder="Tên người chơi 2" maxlength="18" value="Người chơi 2">
-      </div>
-      <button class="primary" value="start">Bắt đầu</button>
+      </details>
+      <button class="primary" value="start" autofocus>Bắt đầu</button>
+      <a class="lessonsLink" href="/#bai-hoc">Hoặc học theo bài có chấm điểm</a>
     </form>
   </dialog>
 

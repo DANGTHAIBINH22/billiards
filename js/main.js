@@ -73,7 +73,7 @@ const state = {
   cheekSide: 1, // +1: object ball leaves to the left of the cue path
   aimBall: null,
   aimPocket: null, // { idx, angle } while the angle still comes from the pocket button
-  cheekCam: { dist: 0.85, h: 0.1, ghostCue: true }, // eye on the aim line behind the cue ball
+  cheekCam: { dist: 0.85, h: 0.1 }, // eye on the aim line behind the cue ball
   events: [],
   watch: null, // follows the balls through a shot for the rules, see watchShot
   simT: 0,
@@ -267,6 +267,7 @@ function layout() {
     const ph = (collapsed ? bar : pr.height) + row;
     const bottomOf = (id) => ($(id).hidden ? 0 : $(id).getBoundingClientRect().bottom);
     const top = Math.max(bottomOf('hud'), bottomOf('score'), bottomOf('lesson'));
+    document.body.style.setProperty('--cards-b', `${Math.round(top)}px`);
     Object.assign(avail, { w, h: h - ph - top });
     camera.setViewOffset(w, h, 0, (ph - top) / 2, w, h);
   } else if (above) {
@@ -381,8 +382,8 @@ function setView(name) {
   if (name in OLD_VIEWS) changeStance(OLD_VIEWS[name], entering);
   state.view = v;
   if (entering) { controls.maxDistance = MAX_ZOOM_OUT; body.walkFrom(poseOf(camera), true); }
-  // The player view and the one from above are played on the table itself; the panel stays one tap away.
-  if (!isPhone() && !state.panelPinned) setPanel(v !== 'player' && (v !== 'top' || (!!state.lesson && innerHeight > 500)));
+  // The game is played on the table itself and the panel stays one tap away, except where its tools are the point.
+  if (!isPhone() && !state.panelPinned) setPanel(v === 'cheek' || (v !== 'player' && !!state.lesson && innerHeight > 500));
   document.querySelectorAll('#views button').forEach((b) => b.classList.toggle('on', b.dataset.view === v));
   $('topToggle').classList.toggle('on', v === 'top');
   $('topToggle').setAttribute('aria-pressed', String(v === 'top'));
@@ -411,7 +412,7 @@ const toggleTop = () => setView(state.view === 'top' ? state.beforeTop : 'top');
  */
 function applyCueGhost() {
   const low = state.view === 'player' && state.stance === 'down' && settings.ghost && state.lines !== 'off';
-  const on = low || (state.view === 'cheek' && state.cheekCam.ghostCue);
+  const on = low || (state.view === 'cheek');
   const m = meshes[0].material;
   if (m.transparent === on) return;
   m.transparent = on;
@@ -559,7 +560,6 @@ function dealRack() {
   state.callBall = null;
   state.safeWarned = false;
   state.undo = null;
-  toast(state.game.message);
   afterSetup();
 }
 
@@ -796,6 +796,8 @@ function drawCheekRuler(info) {
   }
 }
 
+/** Numbers as they are written in Vietnamese. */
+const comma = (text) => text.replace(/(\d)\.(\d)/g, '$1,$2');
 const _v = new THREE.Vector3();
 /** Label shown next to the object ball, honouring the angle / thickness toggles. */
 function cutText(info) {
@@ -803,7 +805,7 @@ function cutText(info) {
   const parts = [];
   if (state.show.deg) parts.push(`${info.absCut.toFixed(1)}°`);
   if (state.show.cheek) parts.push(`má ${thicknessFraction(info.thickness)}${info.thickness < 0.0625 ? '' : ' bi'}`);
-  return parts.join(' · ');
+  return comma(parts.join(' · '));
 }
 
 let labelHalf = 0;
@@ -948,7 +950,7 @@ function syncCheekUI(info) {
     const ok = info.pocketOf[info.object.id] === ap.idx;
     html += `<br>${ok ? '✓ Bi vào ' : '✗ Chưa vào '}lỗ ${pocketName(ap.idx)}${ok ? '' : ' (tăng lực, đổi má hoặc bị bi/đầu hàm chặn)'}`;
   }
-  out.innerHTML = html;
+  out.innerHTML = comma(html);
 }
 
 // ---------- HUD ----------
@@ -980,7 +982,10 @@ function renderHud(info) {
     rows.push(['Độ cao tối đa', `${(info.maxHeight * 100).toFixed(1)} cm`]);
     if (info.landing) rows.push(['Hạ cánh sau', `${info.landing.t.toFixed(2)} s`]);
   }
-  const html = rows.map(([k, v, hl]) => `<dt${hl ? ' class="hl"' : ''}>${k}</dt><dd${hl ? ' class="hl"' : ''}>${v}</dd>`).join('');
+  const html = comma(rows.map(([k, v, hl]) => `<dt${hl ? ' class="hl"' : ''}>${k}</dt><dd${hl ? ' class="hl"' : ''}>${v}</dd>`).join(''));
+  $('hudMore').textContent = settings.details ? 'Bớt số liệu' : 'Thêm số liệu';
+  $('hudMore').setAttribute('aria-expanded', String(settings.details));
+  $('hud').classList.toggle('all', settings.details);
   if (html !== shownRows) { shownRows = html; for (const list of metricLists) list.innerHTML = html; }
 
   const v = $('verdict');
@@ -1002,13 +1007,14 @@ function renderHud(info) {
   $('tips').textContent = tips.join(' ');
 }
 
+$('hudMore').addEventListener('click', () => changeSetting('details', !settings.details));
+
 function syncUI() {
   const s = state.shot;
   $('angle').value = (s.angle * DEG).toFixed(2);
-  $('angleOut').textContent = `${(s.angle * DEG).toFixed(2)}°`;
-  for (const id of ['power', 'powerMini']) $(id).value = s.power;
-  $('powerMiniOut').textContent = `${s.power}%`;
-  $('horizonOut').textContent = `${state.horizon.toFixed(1)} s`;
+  $('angleOut').textContent = comma(`${(s.angle * DEG).toFixed(2)}°`);
+  $('powerMini').value = s.power;
+  $('horizonOut').textContent = comma(`${state.horizon.toFixed(1)} s`);
   $('elevOut').textContent = `${Math.round(state.elev * DEG)}°`;
   for (const b of document.querySelectorAll('#cueKind button')) {
     b.classList.toggle('on', b.dataset.cue === state.cue);
@@ -1030,10 +1036,11 @@ function syncRaise() {
   $('raiseOut').textContent = text;
   $('raiseMiniOut').textContent = `${Math.round(body.elevation * DEG)}°`;
   $('raiseBox').hidden = state.jump;
-  $('powerOut').textContent = `${state.shot.power}% · ${powerToSpeed(state.shot.power).toFixed(1)} m/s`; // less of it with a steep cue
+  $('powerMiniOut').textContent = `${state.shot.power}% · ${powerToSpeed(state.shot.power).toFixed(1).replace('.', ',')} m/s`; // less of it with a steep cue
 }
 const LEVEL_FOR = 10 / DEG; // rad the aim may turn before it counts as another shot
 let unfolded = null; // which slider beside the play bar is unfolded: 'lift' | 'raise' | 'eye' | null
+$('poseToggle').addEventListener('click', () => { document.body.classList.toggle('pose-open'); syncPlayBar(); });
 for (const id of ['lift', 'raise', 'eye']) $(`${id}Toggle`).addEventListener('click', () => { unfolded = unfolded === id ? null : id; syncPlayBar(); });
 
 /** Hold the playing cue steeper (degrees); under the least slope it goes back to lying as flat as it can. */
@@ -1134,8 +1141,6 @@ function syncBreakPower() {
   const offered = !state.jump && !!cue?.active && cue.x <= HEAD_STRING_X + 1e-6 && pack && !!atBreak;
   if (!offered && state.breakPower && state.phase === 'aim') { endBreakPower(); state.dirty = true; }
   state.breakOffered = offered;
-  $('breakPowerBox').hidden = !offered;
-  $('breakPower').checked = state.breakPower;
   $('breakMini').hidden = !offered;
   $('breakMini').setAttribute('aria-pressed', String(state.breakPower));
   $('breakMini').classList.toggle('on', state.breakPower);
@@ -1145,7 +1150,6 @@ function syncModeUI() {
   const match = !!state.game;
   const lesson = !!state.lesson;
   $('practiceGroup').hidden = match || lesson;
-  $('undo').hidden = lesson; // it has its own "Thử lại"
   $('reset').hidden = match || lesson;
   $('score').hidden = !match;
   // A lesson fixes its own assist level, and the auto-aim buttons would solve a potting drill outright.
@@ -1311,8 +1315,9 @@ const pads = [$('tipPad'), $('tipMini')];
 const drawTipPad = () => pads.forEach(drawPad);
 function drawPad(pad) {
   const small = pad.id === 'tipMini';
+  if (!small && $('tipBox').hidden) return; // drawn when it opens
   const dpr = Math.min(devicePixelRatio || 1, 2);
-  const size = pad.clientWidth || (small ? 64 : 130);
+  const size = pad.clientWidth || (small ? 64 : 200);
   if (pad.width !== Math.round(size * dpr)) pad.width = pad.height = Math.round(size * dpr);
   const g = pad.getContext('2d');
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1339,12 +1344,12 @@ function drawPad(pad) {
   g.setLineDash([]);
   if (!small) {
     g.fillStyle = 'rgba(0,0,0,.55)';
-    g.font = '600 10px system-ui, sans-serif';
+    g.font = '600 12px system-ui, sans-serif';
     g.textAlign = 'center';
-    g.fillText('CULE', c, 14);
-    g.fillText('TRÔ', c, size - 6);
-    g.fillText('TRÁI', 16, c + 3);
-    g.fillText('PHẢI', size - 16, c + 3);
+    g.fillText('CULE', c, 20);
+    g.fillText('TRÔ', c, size - 11);
+    g.fillText('TRÁI', 24, c - 5);
+    g.fillText('PHẢI', size - 24, c - 5);
   }
   g.fillStyle = '#2f6fe0';
   g.strokeStyle = '#fff';
@@ -1376,12 +1381,22 @@ function setTip(a, b) {
   state.dirty = true;
 }
 
-for (const pad of pads) {
+{
+  const pad = $('tipPad');
   let held = false;
   pad.addEventListener('pointerdown', (e) => { held = true; pad.setPointerCapture(e.pointerId); setTipFromPointer(pad, e); });
   pad.addEventListener('pointermove', (e) => held && setTipFromPointer(pad, e));
   for (const end of ['pointerup', 'pointercancel']) pad.addEventListener(end, () => (held = false));
 }
+
+function openTip(open) {
+  $('tipBox').hidden = !open;
+  $('tipOpen').setAttribute('aria-expanded', String(open));
+  if (open) drawTipPad();
+}
+$('tipOpen').addEventListener('click', () => openTip($('tipBox').hidden));
+// It goes away as soon as the player turns to something else, and that press still does what it was meant to.
+addEventListener('pointerdown', (e) => { if (!$('tipBox').hidden && !e.target.closest?.('#tipBox, #tipOpen')) openTip(false); }, { capture: true });
 
 // ---------- Table pointer interaction ----------
 const ray = new THREE.Raycaster();
@@ -1805,7 +1820,7 @@ $('angle').addEventListener('input', (e) => { if (!angleLocked()) setAngle(Numbe
 const nudge = (deg) => setAngle(state.shot.angle + deg / DEG);
 $('angleMinus').addEventListener('click', () => nudge(-0.1));
 $('anglePlus').addEventListener('click', () => nudge(0.1));
-for (const id of ['power', 'powerMini']) $(id).addEventListener('input', (e) => { if (!shotLocked()) state.shot.power = Number(e.target.value); syncUI(); state.dirty = true; });
+$('powerMini').addEventListener('input', (e) => { if (!shotLocked()) state.shot.power = Number(e.target.value); syncUI(); state.dirty = true; });
 $('horizon').addEventListener('input', (e) => { state.horizon = Number(e.target.value); syncUI(); state.dirty = true; });
 function setJumpSlope(deg) {
   if (!shotLocked()) state.elev = Math.max(Number($('elev').min), Math.min(Number($('elev').max), Math.round(deg))) / DEG;
@@ -1829,7 +1844,6 @@ const setBreakPower = (on) => {
   syncUI();
   state.dirty = true;
 };
-$('breakPower').addEventListener('change', (e) => setBreakPower(e.target.checked));
 $('breakMini').addEventListener('click', () => setBreakPower(!state.breakPower));
 $('slowmo').addEventListener('change', (e) => {
   state.slowmo = e.target.checked && allowed('slowmo');
@@ -1879,7 +1893,6 @@ const setShow = (key, on) => {
   $(key === 'deg' ? 'showDeg' : 'showCheek').checked = on;
   state.dirty = true;
 };
-$('ghostCue').addEventListener('change', (e) => { state.cheekCam.ghostCue = e.target.checked; applyCueGhost(); });
 $('showDeg').addEventListener('change', (e) => setShow('deg', e.target.checked));
 $('showCheek').addEventListener('change', (e) => setShow('cheek', e.target.checked));
 $('thickChips').addEventListener('click', (e) => { const t = e.target.closest('button')?.dataset.t; if (t) applyThickness(Number(t)); });
@@ -1891,7 +1904,7 @@ $('thickSide').addEventListener('click', (e) => {
   applyThickness(state.pending?.info?.hit ? state.pending.info.thickness : Number($('thick').value) / 100);
 });
 $('aimPockets').addEventListener('click', (e) => { const p = e.target.closest('button')?.dataset.pocket; if (p !== undefined) applyPocket(Number(p)); });
-for (const id of ['undo', 'retake']) $(id).addEventListener('click', retakeShot);
+$('retake').addEventListener('click', retakeShot);
 $('replayTop').addEventListener('click', toggleReplayTop);
 $('topToggle').addEventListener('click', toggleTop);
 $('reset').addEventListener('click', () => {
@@ -1967,7 +1980,7 @@ function syncPlayBar() {
   const walking = state.stance === 'walking';
   const hold = settings.space === 'hold';
   const top = state.view === 'top';
-  $('playBar').hidden = !on && !(top && $('panel').classList.contains('collapsed')); // the open panel holds the same things
+  $('playBar').hidden = false;
   $('stance').hidden = $('roam').hidden = $('bridge').hidden = !on;
   document.body.classList.toggle('top', top);
   $('crouchBox').hidden = !on || walking || (down && body.beside); // upright beside a steep cue there is nothing to choose
@@ -1975,6 +1988,8 @@ function syncPlayBar() {
   $('step').min = span.near;
   $('step').max = span.far;
   $('raiseCard').hidden = !on || walking;
+  $('poseToggle').hidden = !on || walking;
+  $('poseToggle').setAttribute('aria-expanded', String(document.body.classList.contains('pose-open')));
   $('raiseToggle').hidden = state.jump; // the jump cue has its own slider
   $('eyeToggle').hidden = !down || body.crouchLimit(settings.reach) >= 1;
   const open = unfolded && $(`${unfolded}Toggle`).hidden ? null : unfolded;
@@ -1991,26 +2006,74 @@ function syncPlayBar() {
   $('stance').textContent = down ? 'Đứng dậy' : 'Cúi xuống';
   $('roam').classList.toggle('on', walking);
   $('roam').setAttribute('aria-pressed', String(walking));
-  $('shoot').textContent = hold ? 'Giữ để lấy lực (Space)' : 'Bắn (Space)';
-  $('shootMini').textContent = $('lessonShoot').textContent = hold ? 'Giữ để bắn' : 'Bắn';
+  $('shootMini').textContent = hold ? 'Giữ để bắn' : 'Bắn';
   document.querySelectorAll('#bridge button').forEach((b) => {
     b.classList.toggle('on', b.dataset.bridge === settings.bridge);
     b.setAttribute('aria-pressed', String(b.dataset.bridge === settings.bridge));
   });
-  const place = !mayPlaceCue() ? '' : on && down ? 'Giữ yên trên bi cái: nhấc bi · ' : 'Ấn giữ bi cái: đặt bi · ';
-  $('hint').textContent = top
-    ? `${place}Kéo trên bàn hoặc A D: ngắm · Chuột phải: dời hình · Lăn chuột: phóng to · Space: bắn · 2: về chỗ ngắm`
-    : !on
-    ? `${place}Kéo chuột trái hoặc A D: ngắm · Chuột phải: xoay camera · Lăn chuột: zoom · Space: bắn · L: trợ giúp · 1-5: góc nhìn`
-    : walking
-      ? `${place}Kéo: nhìn quanh · ${noKeys() ? 'Mũi tên' : 'W A S D'}: bước đi · Chạm vào bi: tới sau cú đánh đó${noKeys() ? '' : ' · C: cúi xuống'}`
-    : down
-      ? hardPlace() ?? `${place}Kéo ngang: chỉnh hướng · Kéo về rồi đẩy tới: đánh${noKeys() ? ' · Chụm hai ngón: xa, gần' : ' · W S: lại gần, lùi ra · ↑ ↓: cầu tay · Shift ↑ ↓: mắt · Q E: dựng cơ · C: đứng dậy'}`
-      : `${place}Kéo: nhìn quanh · Chạm vào bi: quay về phía bi${noKeys() ? ' · Chụm hai ngón: xa, gần' : ' · A D: chỉnh hướng · W S: lại gần, lùi ra · V: đi quanh bàn · C: cúi xuống'}`;
+  syncHint(on, down, walking, top);
   const busy = state.phase !== 'aim' && state.phase !== 'charge'; // a button held down must stay alive to be let go
-  $('shoot').disabled = $('shootMini').disabled = busy;
+  $('shootMini').disabled = busy;
   $('stance').disabled = $('roam').disabled = shotLocked() || state.phase === 'replay';
 }
+
+const HINTS_KEY = 'bida.shots.v1';
+const LEARNING = 6; // shots after which a player knows how to play one; "Cách chơi" stays a tap away
+let shotsPlayed = Number(browserStorage()?.getItem(HINTS_KEY)) || 0;
+function countShot() {
+  if (shotsPlayed > LEARNING) return;
+  shotsPlayed++;
+  try { browserStorage()?.setItem(HINTS_KEY, shotsPlayed); } catch { /* private window: they start again next time */ }
+}
+/** One line over the bar: a warning whenever there is one, and how to play for whoever is new. */
+function syncHint(on, down, walking, top) {
+  let text = on && down ? hardPlace() : null;
+  if (!text && shotsPlayed < LEARNING) {
+    const fingers = noKeys();
+    const place = mayPlaceCue() && !(on && down) ? 'Ấn giữ bi cái: đặt bi · ' : '';
+    const more = fingers ? '' : ' · H: xem đủ phím';
+    text = top ? `${place}Kéo trên bàn: ngắm${fingers ? '' : ' · Space: bắn'} · ${fingers ? 'Bấm Nhìn trên lần nữa' : 'Phím 2'}: quay lại${more}`
+      : !on ? `${place}Kéo trên bàn: ngắm · ${fingers ? 'Hai ngón' : 'Chuột phải'}: xoay hình${fingers ? '' : ' · Space: bắn'}${more}`
+      : walking ? `Kéo: nhìn quanh · ${fingers ? 'Mũi tên' : 'W A S D'}: bước đi · Chạm vào bi: tới sau bi đó${more}`
+      : down ? `Kéo ngang: chỉnh hướng · Kéo về rồi đẩy tới: đánh${fingers ? ' · Chụm hai ngón: xa, gần' : ' · W S: xa, gần'}${more}`
+      : `${place}Kéo: xoay hướng ngắm · Chạm vào bi: ngắm bi đó${fingers ? '' : ' · C: cúi xuống'}${more}`;
+  }
+  $('hint').textContent = text ?? '';
+  $('hint').hidden = !text;
+}
+
+const HELP = {
+  touch: [
+    ['Ngắm', [['Kéo trên màn hình', 'xoay hướng ngắm'], ['Chạm vào một bi', 'ngắm thẳng bi đó'], ['Cúi xuống, kéo ngang', 'chỉnh thật nhỏ'], ['Chụm hai ngón', 'xa, gần']]],
+    ['Đánh', [['Bắn', 'đánh với lực trên thanh'], ['Cúi xuống, kéo về rồi đẩy tới', 'tự ra cơ, lực theo tay'], ['Bi trắng nhỏ trên thanh', 'chọn điểm chạm: cule, trô, phê']]],
+    ['Bàn', [['Ấn giữ bi cái', 'nhấc và đặt bi khi được phép'], ['Nhìn trên', 'xem cả bàn, bấm lần nữa để quay lại'], ['Tư thế', 'xa gần, cầu tay cao thấp, dựng cơ, mắt'], ['Điều khiển', 'góc nhìn, mức trợ giúp, xếp bi']]],
+  ],
+  keys: [
+    ['Ngắm', [['Kéo chuột', 'xoay hướng ngắm'], ['← →', 'chỉnh 0,1°, thêm Shift: 1°'], ['A D', 'xoay đều'], ['C', 'cúi xuống, đứng dậy'], ['W S, lăn chuột', 'lại gần, lùi ra'], ['V', 'đi quanh bàn']]],
+    ['Đánh', [['Space', 'bắn với lực trên thanh'], ['Kéo về rồi đẩy tới khi cúi, hoặc giữ F', 'tự ra cơ, lực theo tay'], ['↑ ↓', 'cầu tay cao, thấp'], ['Shift ↑ ↓', 'mắt cao, thấp'], ['Q E', 'hạ, dựng cơ (massé)'], ['B', 'cầu hở, cầu khép'], ['X', 'bôi lơ']]],
+    ['Xem', [['1 2 3 4 5', 'toàn bàn, từ trên, cúi, đứng, ngắm má'], ['R', 'xem lại cú vừa đánh'], ['Z', 'đánh lại cú vừa đánh'], ['L', 'đổi mức trợ giúp'], ['G M T', 'hiện góc, hiện má bi, kéo má bi']]],
+  ],
+};
+function openHelp() {
+  $('settings').close();
+  $('helpBody').replaceChildren(...HELP[noKeys() ? 'touch' : 'keys'].map(([title, rows]) => {
+    const part = document.createElement('section');
+    const h = document.createElement('h3');
+    h.textContent = title;
+    const list = document.createElement('dl');
+    for (const [what, does] of rows) {
+      const [a, b] = [document.createElement('dt'), document.createElement('dd')];
+      a.textContent = what;
+      b.textContent = does;
+      list.append(a, b);
+    }
+    part.append(h, list);
+    return part;
+  }));
+  $('help').showModal();
+  $('help').scrollTop = 0;
+}
+for (const b of document.querySelectorAll('.helpBtn')) b.addEventListener('click', openHelp);
 
 /** Which way the ball will bend, or what is missing for it to bend at all. */
 function masseHint() {
@@ -2086,10 +2149,11 @@ function syncSettings() {
   }
   $('gearNote').textContent = gearNote();
   $('fovOut').textContent = `${Math.round(settings.fov)}°`;
-  $('sensitivityOut').textContent = `${settings.sensitivity.toFixed(1)}×`;
+  $('sensitivityOut').textContent = `${comma(settings.sensitivity.toFixed(1))}×`;
   $('volumeOut').textContent = `${Math.round(settings.volume * 100)}%`;
   for (const b of document.querySelectorAll('.muteBtn')) {
-    b.textContent = settings.muted ? '🔇' : '🔊';
+    b.querySelector('use').setAttribute('href', settings.muted ? '#i-muted' : '#i-sound');
+    b.setAttribute('aria-label', settings.muted ? 'Bật tiếng' : 'Tắt tiếng');
     b.setAttribute('aria-pressed', String(settings.muted));
   }
 }
@@ -2112,8 +2176,9 @@ for (const b of document.querySelectorAll('#walkPad button')) {
   for (const end of ['pointerup', 'pointercancel']) b.addEventListener(end, () => keys.delete(b.dataset.key));
   b.addEventListener('contextmenu', (e) => e.preventDefault());
 }
-// With "hold for power" the shoot buttons are held like the space bar. A click made by the keyboard has no length.
-for (const id of ['shoot', 'shootMini', 'lessonShoot']) {
+// With "hold for power" the shoot button is held like the space bar. A click made by the keyboard has no length.
+{
+  const id = 'shootMini';
   const b = $(id);
   b.addEventListener('click', (e) => { if (settings.space !== 'hold' || e.detail === 0) shoot(); });
   b.addEventListener('pointerdown', (e) => {
@@ -2183,6 +2248,7 @@ addEventListener('keydown', (e) => {
     else liftBridge(code === 'ArrowUp' ? 1 : -1);
   }
   else if (code === 'KeyQ' || code === 'KeyE') raiseByKey(code === 'KeyE' ? 1 : -1);
+  else if (code === 'KeyH') openHelp();
   else if (code === 'KeyV') { if (state.view !== 'player') setView('fps'); toggleRoam(); }
   else if (code === 'KeyX') chalkUp();
   else if (code === 'KeyT') setCheek(!state.cheek);
@@ -2219,13 +2285,34 @@ function syncMenu() {
   $('opener').hidden = !match;
   $('rack9').hidden = !((match || ghost) && f.get('kind') === '9');
   $('threeBall').hidden = !match;
+  $('rulesMore').hidden = $('rack9').hidden && $('opener').hidden;
   $('modeNote').textContent = { ghost: GHOST_NOTE, qskills: skillsNote() }[f.get('mode')] ?? '';
   $('modeNote').hidden = !$('modeNote').textContent;
 }
 menuForm.addEventListener('change', syncMenu);
+const MENU_KEY = 'bida.menu.v1';
+/** The menu opens with what was played last. */
+function recallMenu() {
+  let last;
+  try { last = JSON.parse(browserStorage()?.getItem(MENU_KEY)); } catch { /* nothing usable */ }
+  if (!last || typeof last !== 'object') return;
+  for (const field of menuForm.elements) {
+    if (!field.name || !(field.name in last)) continue;
+    if (field.type === 'radio') field.checked = field.value === last[field.name];
+    else if (field.type === 'checkbox') field.checked = !!last[field.name];
+    else if (typeof last[field.name] === 'string') field.value = last[field.name].slice(0, 18);
+  }
+  for (const name of ['mode', 'kind', 'rack9', 'race', 'opener']) { // a value that is no longer there leaves none chosen
+    if (!menuForm.elements[name].value) menuForm.querySelector(`[name="${name}"]`).checked = true;
+  }
+}
+function rememberMenu(f) {
+  try { browserStorage()?.setItem(MENU_KEY, JSON.stringify({ ...Object.fromEntries(f), threeBall: f.has('threeBall'), box: f.has('box') })); } catch { /* not kept */ }
+}
 $('menu').addEventListener('close', () => {
   if ($('menu').returnValue !== 'start') return;
   const f = new FormData(menuForm);
+  rememberMenu(f);
   if (f.get('mode') === 'match') {
     startMatch({ kind: f.get('kind'), rack9: f.get('rack9'), threeBall: f.has('threeBall'), box: f.has('box'), race: f.get('race'), opener: f.get('opener') === 'draw' ? Math.floor(Math.random() * 2) : Number(f.get('opener')), names: [f.get('p0') || 'Người chơi 1', f.get('p1') || 'Người chơi 2'] });
   } else if (f.get('mode') !== 'practice') {
@@ -2467,6 +2554,7 @@ async function offerSpot(g) {
 
 async function finishShot() {
   const g = state.game;
+  countShot();
   recorder.end({ balls: state.balls }); // before anything is spotted or moved
   audio.rolling(0);
   showShotCard();
@@ -2590,7 +2678,7 @@ function showShotCard() {
   parts.push(first === null ? 'không chạm bi nào' : `chạm bi ${first}${cut === null ? '' : `, cắt ${cut.toFixed(0)}°`}`);
   if (thrown) parts.push(`ma sát kéo lệch ${thrown}`); // phones hide the analysis panel, and this is why many a good aim misses
   const down = state.events.filter((e) => e.type === 'pocket').map((e) => (e.id === 0 ? 'bi cái rơi lỗ' : `bi ${e.id} vào lỗ`));
-  $('shotText').textContent = [...parts, ...down.slice(0, 4)].join(' · ');
+  $('shotText').textContent = comma([...parts, ...down.slice(0, 4)].join(' · '));
   $('replay').textContent = 'Xem lại';
   $('replay').hidden = !recorder.last();
   $('replayTop').hidden = true;
@@ -2723,7 +2811,7 @@ function shotText(s) {
   const tip = [];
   if (Math.abs(s.b) >= 0.01) tip.push(`${s.b > 0 ? 'cule' : 'trô'} ${pct(s.b)}%`);
   if (Math.abs(s.a) >= 0.01) tip.push(`phê ${s.a > 0 ? 'phải' : 'trái'} ${pct(s.a)}%`);
-  return `Hướng cơ ${s.angle.toFixed(2)}° · Lực ${s.power}% · Điểm chạm: ${tip.join(', ') || 'giữa bi'}`;
+  return comma(`Hướng cơ ${s.angle.toFixed(2)}°`) + ` · Lực ${s.power}% · Điểm chạm: ${tip.join(', ') || 'giữa bi'}`;
 }
 
 function renderLessonResult(res) {
@@ -2746,8 +2834,7 @@ function syncLessonButtons() {
   if (!state.lesson) return;
   const aiming = state.phase === 'aim' || state.phase === 'charge';
   const done = state.phase === 'modal';
-  $('lessonShoot').hidden = done;
-  $('lessonShoot').disabled = !aiming;
+  syncPlayBar(); // the shoot button is on the bar
   $('lessonRetry').hidden = !done;
   $('lessonDemo').hidden = !state.scenario.demo;
   $('lessonDemo').disabled = !aiming && !done;
@@ -3048,13 +3135,13 @@ function frame(dt, now) {
 }
 
 addEventListener('resize', () => { resize(); drawTipPad(); });
-setPanel(!isPhone());
+setPanel(false);
 syncSettings();
 setPreset('cut30', 1);
 resize();
 setView('persp');
+recallMenu();
 syncMenu();
-requestAnimationFrame(tick);
 const query = new URLSearchParams(location.search);
 // Inside a lesson page the page owns navigation; the simulator hides its own menu and home link.
 if (query.has('embed')) document.body.classList.add('embed');
@@ -3062,6 +3149,25 @@ if (query.has('s') || query.has('lesson')) scenarioFromUrl(query).then((sc) => s
 else if (Object.hasOwn(KINDS, query.get('match'))) startMatch({ kind: query.get('match'), race: 5, names: ['Người chơi 1', 'Người chơi 2'] });
 else if (!query.has('nomenu') && !query.has('embed')) $('menu').showModal();
 if (!query.has('s') && !query.has('lesson')) setView('player');
+
+// Shaders are compiled before the first picture, side by side where the browser can, and the loading screen covers it.
+const ready = Promise.race([renderer.compileAsync(scene, camera).catch(() => {}), new Promise((done) => { setTimeout(done, 6000); })]);
+ready.then(() => {
+  wake();
+  requestAnimationFrame(tick);
+  requestAnimationFrame(() => requestAnimationFrame(() => $('boot').remove()));
+  // The first break would otherwise be the first time the contact code runs, and slow for that reason alone
+  (globalThis.requestIdleCallback ?? setTimeout)(() => {
+    const rack = buildRack('15', 1).map((b) => createBall(b.id, b.x, b.y));
+    for (let i = 0; i < 2; i++) predict([createBall(0, BREAK_SPOT.x, 0), ...rack], { angle: 0, speed: 9, a: 0, b: 0 }, 0.6);
+  });
+});
+
+// Full screen, where the browser has it (an iPhone does not: there it goes on the home screen instead)
+if (document.fullscreenEnabled) {
+  $('fullBtn').hidden = false;
+  $('fullBtn').addEventListener('click', () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}));
+}
 
 // Test / debugging hook.
 window.__billiards = { frame, bend, startCharge, releaseCharge, cancelCharge, keys, settings, changeSetting, changeStance, startReplay, stopReplay, retakeShot, toggleTop, toggleReplayTop, body, recorder, audio, applyTier, renderer, scene, applyScenario, retryLesson, playDemo, shareTable, setShow, applyThickness, applyPocket, cheekAt, setCheek, state, setPreset, startMatch, startSolo, takeCue, shoot, setTip, setView, setLines, camera, controls, POCKETS, RACK_KINDS, groupOf };

@@ -45,6 +45,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   table: DEFAULT_TABLE,
   cloth: DEFAULT_CLOTH,
   marks: true, // lines on the cloth
+  details: false, // the whole table of numbers about the shot, not only its headline
   tip: DEFAULT_GEAR.tip,
   tipSize: DEFAULT_GEAR.tipSize,
   shaft: DEFAULT_GEAR.shaft,
@@ -61,7 +62,7 @@ export function normalizeSettings(raw) {
   for (const [key, [lo, hi]] of Object.entries(RANGES)) {
     if (typeof raw[key] === 'number' && Number.isFinite(raw[key])) out[key] = Math.max(lo, Math.min(hi, raw[key]));
   }
-  for (const key of ['glove', 'muted', 'ghost', 'marks', 'autoChalk', 'handError']) if (typeof raw[key] === 'boolean') out[key] = raw[key];
+  for (const key of ['glove', 'muted', 'ghost', 'marks', 'autoChalk', 'handError', 'details']) if (typeof raw[key] === 'boolean') out[key] = raw[key];
   return out;
 }
 
