@@ -55,7 +55,7 @@ h2 { font-size: var(--text-lg); line-height: var(--leading-tight); margin: 0 0 v
 .progress-line b { color: var(--ok); }
 .shot { margin: 0; }
 .shot a { display: block; }
-.shot img { display: block; width: 100%; height: auto; border-radius: var(--radius); box-shadow: var(--shadow-2); }
+.shot img { background: var(--surface-2); display: block; width: 100%; height: auto; border-radius: var(--radius); box-shadow: var(--shadow-2); }
 
 /* Home: catalogue */
 .block { padding: var(--space-6) 0 var(--space-7); border-top: 1px solid var(--line); }
@@ -86,6 +86,13 @@ a.row:hover { background: var(--surface); }
 .skeleton .bar { display: block; height: 12px; border-radius: 6px; background: var(--surface-2); }
 .skeleton .bar.short { width: 38%; margin-bottom: var(--space-2); }
 .skeleton .bar.long { width: 72%; }
+#loading .skeleton .bar { margin-bottom: var(--space-3); }
+#loading .bar.title { width: min(420px, 80%); height: 34px; }
+#loading .bar.table { width: 100%; height: min(60vh, 520px); border-radius: var(--radius); }
+#loading .lesson-layout { margin-top: var(--space-6); }
+.skeleton .bar { animation: pulse 1.4s ease-in-out infinite alternate; }
+@keyframes pulse { from { opacity: 1; } to { opacity: .45; } }
+#boot:not([hidden]) ~ * { display: none; } /* what went wrong, instead of bars that never fill */
 .state { padding: var(--space-5); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
 .state p { margin: 0 0 var(--space-4); }
 
@@ -104,7 +111,11 @@ a.row:hover { background: var(--surface); }
 .result { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); margin: 0 0 var(--space-4); }
 .result svg { width: 18px; height: 18px; flex: none; }
 .result.passed { color: var(--ok); border-color: var(--ok); }
-.stage iframe { display: block; width: 100%; height: min(78vh, 760px); min-height: 480px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
+.frame { position: relative; height: min(78vh, 760px); min-height: 480px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); overflow: hidden; }
+.frame iframe { position: absolute; inset: 0; display: block; width: 100%; height: 100%; border: 0; } /* see-through until the game's own page arrives, so what lies under it shows */
+.frame iframe[hidden] { display: none; }
+.frame-wait { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: var(--space-3); padding: var(--space-4); text-align: center; color: var(--muted); }
+.frame-wait p { margin: 0; }
 .stage-foot { display: flex; justify-content: flex-end; padding-top: var(--space-2); }
 .stage-foot a { color: var(--muted); font-size: var(--text-sm); min-height: var(--tap); display: inline-flex; align-items: center; }
 .launch { padding: var(--space-5); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
@@ -130,9 +141,9 @@ main { flex: 1 0 auto; width: 100%; }
   .row { grid-template-columns: 28px minmax(0, 1fr) auto; gap: var(--space-3); }
   .row-status span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } /* icon only; text stays for screen readers */
   .lesson-layout { grid-template-columns: 1fr; }
-  .stage iframe { height: 76vh; min-height: 480px; } /* leaves a strip of page to scroll by */
+  .frame { height: 76vh; } /* leaves a strip of page to scroll by */
   .pager { flex-direction: column; }
   .pager .btn { max-width: none; }
 }
 
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }

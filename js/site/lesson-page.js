@@ -32,7 +32,32 @@ function mountTable() {
   $('fullLink').href = `/gia-lap/${q}`;
   const src = `/gia-lap/${q}&embed=1`;
   // The lesson file is only requested once the visitor may open it, and the frame only loads where it is shown.
-  if (framed && $('sim').getAttribute('src') !== src) $('sim').src = src;
+  if (framed && $('sim').getAttribute('src') !== src) openTable(src);
+}
+
+const FRAME_TIMEOUT = 20000;
+let frameTimer = 0;
+/** The game in the frame has its own loading screen; until that is there, this page says that it is on its way. */
+function openTable(src) {
+  const sim = $('sim');
+  const wait = $('simWait');
+  const arrived = () => { try { return !!sim.contentDocument?.getElementById('stage'); } catch { return false; } };
+  const settle = () => {
+    clearTimeout(frameTimer);
+    const ok = arrived();
+    sim.hidden = !ok;
+    $('simRetry').hidden = ok;
+    if (!ok) $('simText').textContent = 'Chưa mở được bàn tập. Kiểm tra mạng rồi thử lại nhé.';
+  };
+  wait.hidden = false;
+  sim.hidden = false;
+  $('simRetry').hidden = true;
+  $('simText').textContent = 'Đang mở bàn tập…';
+  $('simRetry').onclick = () => openTable(src);
+  sim.onload = settle;
+  clearTimeout(frameTimer);
+  frameTimer = setTimeout(settle, FRAME_TIMEOUT);
+  sim.src = src;
 }
 phone.addEventListener('change', mountTable);
 
@@ -83,6 +108,7 @@ function render(lessons, id) {
 }
 
 async function boot() {
+  window.__load?.done(); // from here on this page says itself what goes wrong
   show('loading');
   const id = new URLSearchParams(location.search).get('id') ?? '';
   let lessons;

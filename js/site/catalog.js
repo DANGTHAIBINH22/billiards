@@ -52,7 +52,7 @@ export async function loadCatalog(fetchImpl = fetch) {
   const timer = setTimeout(() => ctl.abort(), TIMEOUT);
   let index;
   try {
-    const res = await fetchImpl('/lessons/index.json', { signal: ctl.signal });
+    const res = await fetchImpl(new URL('../../lessons/index.json', import.meta.url).href, { signal: ctl.signal });
     if (!res.ok) throw new Error('http');
     index = await res.json();
   } catch (err) {

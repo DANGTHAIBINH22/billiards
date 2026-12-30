@@ -153,7 +153,7 @@ function makeSleeve() {
   return m;
 }
 
-export async function loadHand(url = '/assets/hand/', fetcher = fetch) {
+export async function loadHand(url = new URL('../../assets/hand/', import.meta.url).href, fetcher = fetch) {
   const files = await Promise.all(KINDS.map(async (kind) => {
     const res = await fetcher(`${url}${kind}.bin`);
     if (!res.ok) throw new Error(`hand ${kind}: ${res.status}`);

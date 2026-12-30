@@ -115,7 +115,10 @@ const shotLocked = () => ['grip', 'charge', 'swing', 'rival'].includes(state.pha
 
 // ---------- Scene ----------
 const stage = $('stage');
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+const renderer = openRenderer();
+function openRenderer() {
+  try { return new THREE.WebGLRenderer({ antialias: true }); } catch (err) { window.__load?.fail('webgl'); throw err; }
+}
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 stage.appendChild(renderer.domElement);
@@ -169,13 +172,16 @@ function bakeRoom() { room.bakeEnvironment(scene.children.filter((o) => !fixture
 renderer.domElement.addEventListener('webglcontextrestored', bakeRoom);
 
 const body = createBody({ camera, cues: cueModels });
-loadHand().then((hand) => {
+const handReady = loadHand().catch(() => loadHand()).then((hand) => {
   scene.add(hand.object);
   hand.setLook(settings);
   body.setHand(hand);
   state.hand = hand;
   state.dirty = true;
-}).catch((err) => console.warn('Playing without the bridge hand:', err));
+}).catch((err) => {
+  console.warn('Playing without the bridge hand:', err);
+  toast('Chưa tải được bàn tay cầu cơ. Vẫn chơi được, tải lại trang để thử lại.', 6000);
+});
 
 const figure = createFigure(); // the computer's player
 const rivalCue = makeCue(RIVAL_LOOK);
@@ -3208,12 +3214,13 @@ async function fetchLesson(id) {
   const timer = setTimeout(() => ctl.abort(), LESSON_TIMEOUT);
   let raw;
   try {
-    const res = await fetch(`/lessons/${id}.json`, { signal: ctl.signal });
-    if (!res.ok) throw new Error('missing');
+    const res = await fetch(new URL(`../lessons/${id}.json`, import.meta.url), { signal: ctl.signal });
+    if (!res.ok) throw new Error(res.status === 404 ? 'missing' : 'failed');
     // The server answers unknown paths with index.html (status 200), so a missing lesson only shows up here.
     raw = await res.json();
   } catch (err) {
-    throw new Error(err.name === 'AbortError' ? 'Tải bài học quá lâu, hãy thử lại' : 'Không tìm thấy bài học');
+    if (err.name === 'AbortError') throw new Error('Tải bài học quá lâu, hãy thử lại');
+    throw new Error(err.message === 'missing' || err instanceof SyntaxError ? 'Không tìm thấy bài học' : 'Chưa tải được bài học. Kiểm tra mạng rồi thử lại');
   } finally {
     clearTimeout(timer);
   }
@@ -3226,7 +3233,7 @@ async function scenarioFromUrl(query) {
     if (query.has('s')) return decodeScenario(query.get('s'));
     return await fetchLesson(query.get('lesson'));
   } catch (err) {
-    toast(err.message, 6000);
+    if (query.has('lesson')) window.__load?.fail('lesson', `${err.message}.`); else toast(err.message, 6000);
     return null;
   }
 }
@@ -3436,17 +3443,26 @@ syncMenu();
 const query = new URLSearchParams(location.search);
 // Inside a lesson page the page owns navigation; the simulator hides its own menu and home link.
 if (query.has('embed')) document.body.classList.add('embed');
-if (query.has('s') || query.has('lesson')) scenarioFromUrl(query).then((sc) => sc && applyScenario(sc));
+let opened = true; // false: there is nothing to show behind the loading screen, which says why
+let scenarioReady = null;
+if (query.has('s') || query.has('lesson')) scenarioReady = scenarioFromUrl(query).then((sc) => { if (sc) applyScenario(sc); else opened = !query.has('lesson'); });
 else if (Object.hasOwn(KINDS, query.get('match'))) startMatch({ kind: query.get('match'), race: 5, names: ['Người chơi 1', 'Người chơi 2'] });
-else if (!query.has('nomenu') && !query.has('embed')) $('menu').showModal();
 if (!query.has('s') && !query.has('lesson')) setView('player');
 
-// Shaders are compiled before the first picture, side by side where the browser can, and the loading screen covers it.
-const ready = Promise.race([renderer.compileAsync(scene, camera).catch(() => {}), new Promise((done) => { setTimeout(done, 6000); })]);
+// The loading screen stays until the table, the hand and the lesson are all there and the shaders are compiled (side by
+// side where the browser can), so nothing half-built shows.
+const atMost = (ms, work) => Promise.race([work, new Promise((done) => { setTimeout(done, ms); })]);
+const ready = Promise.all([atMost(12000, handReady), scenarioReady])
+  .then(() => atMost(6000, renderer.compileAsync(scene, camera).catch(() => {})));
 ready.then(() => {
+  if (!opened) return;
   wake();
   requestAnimationFrame(tick);
-  requestAnimationFrame(() => requestAnimationFrame(() => $('boot').remove()));
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (window.__load?.done() === false) return;
+    $('boot').remove();
+    if (![...query.keys()].some((k) => ['s', 'lesson', 'match', 'nomenu', 'embed'].includes(k)) && state.phase === 'aim') $('menu').showModal();
+  }));
   // The first break would otherwise be the first time the contact code runs, and slow for that reason alone
   (globalThis.requestIdleCallback ?? setTimeout)(() => {
     const rack = buildRack('15', 1).map((b) => createBall(b.id, b.x, b.y));
