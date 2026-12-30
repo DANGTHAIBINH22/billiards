@@ -109,7 +109,7 @@ const GENERATORS = {
   },
   // A ball on floorboards: a hard knock and the hollow under them.
   floor(buf, speed, b, sr, rand) {
-    addThud(buf, { freq: 190 + 60 * b, tau: 0.03, cutoff: 1500 + 1800 * b, noiseTau: 0.004, noise: 0.6 }, sr, rand);
+    addThud(buf, { freq: 170 + 150 * b, tau: 0.022, cutoff: 700 + 1500 * b, noiseTau: 0.003, noise: 0.45 }, sr, rand);
   },
   // Leather thud, then the ball knocking against others on its way down.
   pocket(buf, speed, b, sr, rand) {

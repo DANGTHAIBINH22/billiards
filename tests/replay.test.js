@@ -151,3 +151,12 @@ test('the camera copes with a shot that hits nothing', () => {
   const cam = replayCamera(record, 1.6);
   for (const v of [cam.pos.x, cam.pos.y, cam.pos.z, cam.fov]) assert.ok(Number.isFinite(v));
 });
+
+test('playback tells how far it is between two steps, and where the balls were before the latest one', () => {
+  const balls = table([{ id: 0, x: -0.5, y: 0 }]);
+  const play = createPlayback({ balls, shot: { angle: 0, speed: 2, a: 0, b: 0 }, final: cloneBalls(balls) });
+  let x = null;
+  play.step(2.5 * STEP, (list) => { x = list[0].x; });
+  assert.ok(Math.abs(play.share - 0.5) < 1e-6);
+  assert.ok(x < play.balls[0].x && play.balls[0].x - x < 2.1 * STEP);
+});

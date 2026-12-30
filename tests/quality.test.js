@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TIERS, TIER_ORDER, pickInitialTier, stepTier, createFrameMonitor } from '../js/quality.js';
+import { TIERS, TIER_ORDER, pickInitialTier, stepTier, createFrameMonitor, SHARPNESS, adjust, loadLearned, saveLearned } from '../js/quality.js';
 
 /** Feed `n` frames and collect the non-zero suggestions. */
 const feed = (m, ms, n) => Array.from({ length: n }, (_, i) => m.sample(typeof ms === 'function' ? ms(i) : ms)).filter(Boolean);
@@ -67,4 +67,28 @@ test('hysteresis: each raise that fails doubles the wait for the next one', () =
   const third = framesToRaise();
   assert.ok(second > 1.7 * first, `${first} -> ${second}`);
   assert.ok(third > 1.7 * second, `${second} -> ${third}`);
+});
+
+test('the resolution gives way before the picture gets plainer, and comes back the same way', () => {
+  let q = { tier: 'high', sharp: 1 };
+  const down = [];
+  for (let i = 0; i < 9; i++) { q = adjust(q, -1); down.push(`${q.tier} ${q.sharp}`); }
+  assert.deepEqual(down.slice(0, 3), ['high 0.85', 'high 0.7', 'medium 0.85']);
+  assert.equal(down.at(-1), `low ${SHARPNESS[0]}`);
+  for (let i = 0; i < 12; i++) q = adjust(q, 1);
+  assert.deepEqual(q, { tier: 'high', sharp: 1 });
+});
+
+test('what the device managed is remembered, and nonsense in the store is ignored', () => {
+  const store = new Map();
+  const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+  assert.equal(loadLearned(storage), null);
+  saveLearned({ tier: 'medium', sharp: 0.85 }, storage);
+  assert.deepEqual(loadLearned(storage), { tier: 'medium', sharp: 0.85 });
+  for (const bad of ['{', 'null', '{"tier":"ultra","sharp":1}', '{"tier":"low","sharp":3}']) {
+    store.set([...store.keys()][0], bad);
+    assert.equal(loadLearned(storage), null, bad);
+  }
+  assert.equal(loadLearned(null), null);
+  assert.doesNotThrow(() => saveLearned({ tier: 'low', sharp: 1 }, null));
 });

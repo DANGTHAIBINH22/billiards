@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { R, createBall, strike, simulate } from '../js/physics.js';
+import { R, createBall, strike, stepWorld, simulate } from '../js/physics.js';
 
 function shot({ gap = 0.05, a = 0, b = 0, v0 = 2, cutDeg = 0 }) {
   const cue = createBall(0, -0.5, 0);
@@ -64,4 +64,13 @@ test('ball dropping into a corner pocket is reported', () => {
   strike(cue, Math.atan2(0.635 - 0.4, 1.27 - 0.9), 2, 0, 0);
   const r = simulate([cue], { tMax: 2 });
   assert.ok(r.events.some((e) => e.type === 'pocket' && e.id === 0));
+});
+
+test('a ball keeps the same fields through a shot (an object that loses one gets several times slower)', () => {
+  const b = createBall(0, 0, 0);
+  const fields = Object.keys(b);
+  strike(b, 0, 3, 0, 0.3);
+  const events = [];
+  for (let t = 0; t < 4; t += 1 / 480) stepWorld([b], 1 / 480, events, t);
+  assert.deepEqual(Object.keys(b), fields);
 });
