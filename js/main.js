@@ -2568,7 +2568,8 @@ function drawFigure(dt) {
   const on = !!state.rivalHere && !!state.game?.rival;
   const above = seenFromAbove();
   const { x, y } = figure.place;
-  figure.object.visible = on && state.phase !== 'replay' && !above && Math.hypot(camera.position.x - x, camera.position.z + y) > TOO_NEAR;
+  const aside = state.view === 'persp' && !state.turn && figure.down === 0; // over the whole table it would only be in the player's way
+  figure.object.visible = on && state.phase !== 'replay' && !above && !aside && Math.hypot(camera.position.x - x, camera.position.z + y) > TOO_NEAR;
   rivalCue.visible = on && state.phase !== 'replay' && (figure.object.visible || figure.down > 0.3);
   if (!on) return;
   if (!state.turn) {
@@ -3441,6 +3442,7 @@ setView('persp');
 recallMenu();
 syncMenu();
 const query = new URLSearchParams(location.search);
+if (query.has('rival')) { menuForm.elements.mode.value = 'rival'; syncMenu(); } // from the front page: the menu is open at the computer's levels
 // Inside a lesson page the page owns navigation; the simulator hides its own menu and home link.
 if (query.has('embed')) document.body.classList.add('embed');
 let opened = true; // false: there is nothing to show behind the loading screen, which says why

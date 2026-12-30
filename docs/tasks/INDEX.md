@@ -19,3 +19,4 @@
 | T-015 | [Nhìn từ trên, xem lại, đánh lại](T-015_2026-12-29_nhin-tren-xem-lai-danh-lai.md) | Done | 2026-12-29 |
 | T-016 | [Tự nhắm bi nhỏ nhất, soát lại luật thi đấu](T-016_2026-12-31_tu-nham-bi-nho-nhat-va-luat-thi-dau.md) | Done | 2026-12-31 |
 | T-017 | [Chân thật hơn, giao diện gọn, chạy mượt để bán được](T-017_2026-12-31_chan-that-gon-va-muot.md) | Done | 2026-12-31 |
+| T-018 | [Máy làm đối thủ, bốn mức](T-018_2026-12-31_may-doi-thu.md) | Xong, chờ duyệt | 2026-12-31 |

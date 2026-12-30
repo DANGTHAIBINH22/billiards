@@ -602,3 +602,4 @@ body.rival #crouchBox, body.rival #raiseCard, body.rival #poseToggle, body.rival
 body.replay #rivalBar { display: none; }
 @media (max-width: 1140px) and (min-width: 761px) { body.rival.panel-open #rivalBar { left: 16px; right: calc(var(--panel-w) + 32px); transform: none; width: fit-content; margin: 0 auto; } }
 @media (max-width: 760px), (max-height: 500px) { body.rival.panel-open #rivalBar { display: none; } }
+#menu button.primary { position: sticky; bottom: 0; z-index: 1; } /* in reach on a low screen too */
