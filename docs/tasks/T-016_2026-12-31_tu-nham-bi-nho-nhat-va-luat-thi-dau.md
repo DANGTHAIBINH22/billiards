@@ -2,7 +2,7 @@
 
 | Status | Quy mô | Ngày tạo | Cập nhật | Liên quan |
 |---|---|---|---|---|
-| Xong trên nhánh `cloud/luat-thi-dau`, chưa lên trang thật | M | 2026-12-31 | 2026-12-31 | T-011, T-012, T-015 |
+| Done, lên trang thật 2026-12-31 00:14 | M | 2026-12-31 | 2026-12-31 | T-011, T-012, T-015 |
 
 ## 1. Yêu cầu
 "trong các thể thức 9 10 bi thì tự động focus vào bi số đánh nhỏ nhất trong mỗi lượt cơ, xem xét rà soát và chỉnh sửa lại các luật trong thi đấu đúng nhất".
