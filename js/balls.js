@@ -67,6 +67,10 @@ function polish(shader) {
     .replace('#include <aomap_fragment>', `#include <aomap_fragment>
 	// The ball blocks its own light from the cloth close to where it stands.
 	reflectedLight.indirectDiffuse *= mix( 0.35, 1.0, smoothstep( 0.0, 0.045, vLampWorld.y ) );
+	// Down in a pocket hardly any of the lamp is left, and on the floor beside the table not much.
+	float sunken = vLampWorld.y < -0.4 ? 0.3 : mix( 0.05, 1.0, pow( smoothstep( -0.17, 0.02, vLampWorld.y ), 2.0 ) );
+	reflectedLight.directDiffuse *= sunken;
+	reflectedLight.indirectDiffuse *= sunken;
 	vec3 ballN = inverseTransformDirection( normal, viewMatrix );
 	vec3 ballV = normalize( cameraPosition - vLampWorld );
 	float ballNV = saturate( dot( ballN, ballV ) );
@@ -75,7 +79,7 @@ function polish(shader) {
 	reflectedLight.indirectDiffuse *= 1.0 - ballF;
 	reflectedLight.directSpecular = vec3( 0.0 );
 	// Limited, or the lamp mirrored in the hair-thin rim sparkles from pixel to pixel.
-	reflectedLight.indirectSpecular = min( ballF * seenByBall( vLampWorld, reflect( - ballV, ballN ), vLampWorld - ballN * BALL_R, uSelf ), vec3( mix( 0.06, 0.55, smoothstep( 0.02, 0.3, ballNV ) ) ) );`);
+	reflectedLight.indirectSpecular = min( ballF * seenByBall( vLampWorld, reflect( - ballV, ballN ), vLampWorld - ballN * BALL_R, uSelf ), vec3( mix( 0.06, 0.55, smoothstep( 0.02, 0.3, ballNV ) ) ) ) * max( sunken, 0.25 );`);
 }
 
 export function makeBallMesh(id) {

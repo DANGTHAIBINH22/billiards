@@ -26,6 +26,33 @@ export function stepTier(tier, step) {
   return TIER_ORDER[Math.max(0, Math.min(TIER_ORDER.length - 1, i))];
 }
 
+/** Shares of a tier's resolution. Fewer pixels cost no new shaders, so nobody sees the change happen. */
+export const SHARPNESS = [0.7, 0.85, 1];
+
+/**
+ * What the frame monitor's -1 or +1 leads to from `now` ({ tier, sharp }): the resolution gives way first, and only when
+ * that is not enough does the picture get plainer, which has to compile shaders and is felt.
+ */
+export function adjust(now, step) {
+  const i = SHARPNESS.indexOf(now.sharp) + step;
+  if (SHARPNESS[i] !== undefined) return { tier: now.tier, sharp: SHARPNESS[i] };
+  const tier = stepTier(now.tier, step);
+  if (tier === now.tier) return now;
+  return { tier, sharp: step < 0 ? 0.85 : SHARPNESS[0] };
+}
+
+const LEARNED_KEY = 'bida.quality.v1';
+/** What this device turned out to manage last time, or null. */
+export function loadLearned(storage) {
+  try {
+    const q = JSON.parse(storage?.getItem(LEARNED_KEY));
+    return TIER_ORDER.includes(q?.tier) && SHARPNESS.includes(q?.sharp) ? { tier: q.tier, sharp: q.sharp } : null;
+  } catch { return null; }
+}
+export function saveLearned(q, storage) {
+  try { storage?.setItem(LEARNED_KEY, JSON.stringify(q)); } catch { /* it will be found out again */ }
+}
+
 const p95 = (list) => [...list].sort((a, b) => a - b)[Math.ceil(list.length * 0.95) - 1];
 
 /**

@@ -115,7 +115,8 @@ const STOP_SPEED = 0.002;
 const atRest = (b) => b.vx === 0 && b.vy === 0 && b.vz === 0;
 
 export function createBall(id, x = 0, y = 0) {
-  return { id, x, y, z: 0, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, fall: 0, active: true };
+  // `stick` is there from the start, and never deleted: an object that loses a field is four times slower to work with.
+  return { id, x, y, z: 0, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, fall: 0, stick: null, active: true };
 }
 
 export function cloneBalls(balls) {
@@ -189,7 +190,7 @@ export function strike(cue, angle, v0, a, b, elev = 0, light = false, endMass = 
   cue.wz = k * (rx * py - ry * px);
   cue.vz = 0;
   if (se > 0) meetCloth(cue, -pz, light ? Infinity : Math.max(0, (v0 * (ce * ce - PARAMS.cueKept)) / se));
-  delete cue.stick;
+  cue.stick = null;
   if (stick) {
     const out = 1 + PARAMS.tipRadius / R; // the tip is a small ball touching the big one where the cue meets it
     const m = PARAMS.ballMass / stick.mass;
@@ -216,7 +217,7 @@ function moveStick(b, dt) {
   const s = b.stick;
   const t = Math.min(dt, s.speed / s.brake);
   const way = s.speed * t - 0.5 * s.brake * t * t;
-  if (t < dt) delete b.stick; // it has stopped, and the player takes it away
+  if (t < dt) b.stick = null; // it has stopped, and the player takes it away
   else b.stick = { ...s, x: s.x + s.dx * way, y: s.y + s.dy * way, z: s.z + s.dz * way, speed: s.speed - s.brake * t };
 }
 
@@ -264,7 +265,7 @@ function secondHit(b, events, t) {
   if (closingAlong(n) > 0) pushAlong(n); // the spin has carried the spot along, but the ball itself is still in the way
   if (b.z <= 0 && b.vz < 0) meetCloth(b, -b.vz);
   if (speed > 0) b.stick = { ...s, speed };
-  else delete b.stick;
+  else b.stick = null;
   if (events) events.push({ type: 'tip', t, id: b.id, x: b.x, y: b.y, speed: closing });
 }
 
@@ -591,11 +592,24 @@ function rails(b, events, t) {
 
 const GONE = 0.13; // m beyond the nose line: past every hole
 
+/** How far a ball sinking past the edge of a hole has gone down: it falls, but not through the edge it rolls over. */
+export function sunk(b) {
+  if (!(b.fall > 0)) return 0;
+  let edge = 0;
+  for (const p of POCKETS) edge = Math.max(edge, p.r - Math.hypot(b.x - p.x, b.y - p.y));
+  const over = Math.min(Math.max(edge, 0), R);
+  return Math.min(0.5 * G * b.fall * b.fall, R - Math.sqrt(R * R - over * over));
+}
+
+/** How a ball was moving as it left the bed, for whoever follows it from there (js/drops.js). */
+const leaving = (b) => ({ x: b.x, y: b.y, z: b.z - sunk(b), vx: b.vx, vy: b.vy, vz: b.vz - G * b.fall, wx: b.wx, wy: b.wy, wz: b.wz });
+
 function drop(b, p, events, t) {
   const speed = Math.hypot(b.vx, b.vy, b.vz);
+  const ball = events && leaving(b);
   b.active = false;
   b.vx = b.vy = b.vz = b.z = b.wx = b.wy = b.wz = 0;
-  if (events) events.push({ type: 'pocket', t, id: b.id, x: p.x, y: p.y, pocket: POCKETS.indexOf(p), speed });
+  if (events) events.push({ type: 'pocket', t, id: b.id, x: p.x, y: p.y, pocket: POCKETS.indexOf(p), speed, ball });
 }
 
 /**
@@ -638,9 +652,10 @@ function boundaries(balls, events, t) {
     if (b.z > PARAMS.cushionTop) {
       // Flying over the cushion: gone if it clears the rail completely.
       if (Math.abs(b.x) > TABLE.hx + R || Math.abs(b.y) > TABLE.hy + R) {
+        const ball = events && leaving(b);
         b.active = false;
         b.vx = b.vy = b.vz = 0;
-        if (events) events.push({ type: 'off', t, id: b.id, x: b.x, y: b.y });
+        if (events) events.push({ type: 'off', t, id: b.id, x: b.x, y: b.y, ball });
       }
       continue;
     }
@@ -659,15 +674,24 @@ export function stepWorld(balls, dt, events, t = 0) {
   let left = dt;
   let now = t;
   let windows = 0;
+  const count = balls.length;
   while (left > 1e-12) {
-    let vmax = 0;
-    for (const b of balls) if (b.active && !atRest(b)) vmax = Math.max(vmax, Math.hypot(b.vx, b.vy, b.vz));
+    let fastest = null;
+    let top = 0;
+    let chased = null;
+    for (let i = 0; i < count; i++) {
+      const b = balls[i];
+      if (b.stick) chased ??= b;
+      if (!b.active || atRest(b)) continue;
+      const v2 = b.vx * b.vx + b.vy * b.vy + b.vz * b.vz; // Math.hypot is slow, and this runs for every ball at every step
+      if (v2 > top || !fastest) { top = v2; fastest = b; }
+    }
+    const vmax = fastest ? Math.hypot(fastest.vx, fastest.vy, fastest.vz) : 0;
     let span = vmax * left > MAX_TRAVEL ? MAX_TRAVEL / vmax : left;
-    const hit = windows < MAX_CONTACTS ? nextEvent(balls, span) : null;
+    const hit = fastest && windows < MAX_CONTACTS ? nextEvent(balls, span) : null;
     if (hit) span = refine(hit, balls, span);
-    const chased = balls.find((b) => b.stick);
     if (span > 0) {
-      for (const b of balls) if (b.active) advance(b, span, events, now);
+      for (let i = 0; i < count; i++) if (balls[i].active) advance(balls[i], span, events, now);
       if (chased) moveStick(chased, span);
     }
     now += span;
@@ -690,7 +714,7 @@ export function stepWorld(balls, dt, events, t = 0) {
     }
     boundaries(balls, events, now);
     if (chased?.stick && !chased.stick.met && (chased.vx !== vx || chased.vy !== vy)) chased.stick = { ...chased.stick, met: true };
-    if (chased && !chased.active) delete chased.stick;
+    if (chased && !chased.active) chased.stick = null;
   }
 }
 

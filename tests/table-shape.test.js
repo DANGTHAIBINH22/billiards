@@ -4,7 +4,7 @@ import { register } from 'node:module';
 import { R, TABLE, PARAMS, POCKETS, CORNER_K, SIDE_K, KNUCKLE_R } from '../js/physics.js';
 
 // The page resolves 'three' through its import map; do the same here.
-const three = new URL('../vendor/three.module.js', import.meta.url).href;
+const three = new URL('../vendor/three.module.min.js', import.meta.url).href;
 register(`data:text/javascript,${encodeURIComponent(`export const resolve = (s, c, next) => (s === 'three' ? { url: ${JSON.stringify(three)}, shortCircuit: true } : next(s, c));`)}`);
 const { cushionTopAt, cushionUnderAt, cushionEndAt } = await import('../js/table.js');
 

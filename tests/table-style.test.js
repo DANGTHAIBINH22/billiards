@@ -10,7 +10,7 @@ import { chooseBridge, posture } from '../js/hand/bridge.js';
 import { cueElevation } from '../js/player/cue-pose.js';
 
 const root = new URL('../', import.meta.url);
-const three = new URL('vendor/three.module.js', root).href;
+const three = new URL('vendor/three.module.min.js', root).href;
 register(`data:text/javascript,${encodeURIComponent(`export const resolve = (s, c, next) => (s === 'three' ? { url: ${JSON.stringify(three)}, shortCircuit: true } : next(s, c));`)}`);
 const THREE = await import('three');
 const { buildTable } = await import('../js/table.js');

@@ -1,7 +1,7 @@
 // The pool hall: floor, panelled walls, sconces, a second table in the background, the lamp over our table,
 // the lights and the reflections. Walls and background carry painted light, so they cost no lighting at run time.
 import * as THREE from 'three';
-import { RectAreaLightUniformsLib } from '../vendor/RectAreaLightUniformsLib.js';
+import { initAreaLight } from '../vendor/ltc.js';
 import { TIERS } from './quality.js';
 import { CLOTHS, DEFAULT_CLOTH } from './table-style.js';
 import { LAMP, ROOM, installLampShadow } from './shading.js';
@@ -315,7 +315,7 @@ function buildLamp(room) {
 
 export function buildRoom(scene, renderer) {
   installLampShadow();
-  RectAreaLightUniformsLib.init();
+  initAreaLight();
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.1;
   const dusk = new THREE.Color('#0d0a08');

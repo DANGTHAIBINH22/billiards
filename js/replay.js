@@ -53,10 +53,14 @@ export function createPlayback(record) {
     get events() { return events; }, // those of the latest step() only
     get simTime() { return simTime; },
     get done() { return done; },
-    step(dt) {
+    /** How far playback is past its latest step, 0 to 1 of the next one. */
+    get share() { return done ? 1 : acc / STEP; },
+    /** @param before called with the balls ahead of every step */
+    step(dt, before) {
       events = [];
       acc += dt;
       while (!done && acc >= STEP) {
+        before?.(balls);
         stepWorld(balls, STEP, events, simTime);
         simTime += STEP;
         acc -= STEP;

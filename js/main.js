@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from '../vendor/OrbitControls.js';
-import { R, TABLE, createBall, cloneBalls, strike, stepWorld, isMoving, setClothSpeed, POCKETS } from './physics.js';
+import { R, TABLE, createBall, cloneBalls, strike, stepWorld, isMoving, setClothSpeed, sunk, POCKETS } from './physics.js';
 import { masseAim, predict, thicknessLabel, thicknessFraction, throwLabel, aimForOffset, aimForThickness, aimForPocket, cutShot } from './aim.js';
 import { buildTable } from './table.js';
 import { buildRoom } from './env.js';
@@ -13,10 +13,11 @@ import { TIP_LIMIT, TIP_MAX, LESSON_ID, RAISE, validateScenario, decodeScenario,
 import { raiseStep, shiftTip } from './player/cue-pose.js';
 import { POCKET_NAMES, evaluateGoal } from './lesson.js';
 import { canOpenLesson, canUseFeature } from './site/access.js';
-import { markPassed } from './site/progress.js';
+import { browserStorage, markPassed } from './site/progress.js';
 import { loadCatalog } from './site/catalog.js';
-import { TIERS, pickInitialTier, stepTier, createFrameMonitor } from './quality.js';
+import { TIERS, adjust, createFrameMonitor, loadLearned, pickInitialTier, saveLearned } from './quality.js';
 import { createAudio } from './audio.js';
+import { createDrops } from './drops.js';
 import { createRecorder, createPlayback, replayCamera } from './replay.js';
 import { loadHand } from './hand/hand.js';
 import { createBody, poseOf, facing } from './player/body.js';
@@ -174,21 +175,37 @@ const recorder = createRecorder();
 
 // ---------- Quality ----------
 const frames = createFrameMonitor();
-function applyTier(tier) {
+function applyTier(tier, sharp = 1) {
+  state.sharp = sharp;
+  renderer.setPixelRatio(Math.min(devicePixelRatio, TIERS[tier].pixelRatio) * sharp);
+  if (tier === state.tier) return;
   state.tier = tier;
-  renderer.setPixelRatio(Math.min(devicePixelRatio, TIERS[tier].pixelRatio));
   room.setQuality(tier);
   table.setQuality(tier);
   setBallQuality(tier);
 }
 function applyQuality() {
   frames.reset();
-  applyTier(settings.quality !== 'auto' ? settings.quality : pickInitialTier({
+  if (settings.quality !== 'auto') { applyTier(settings.quality); return; }
+  const { tier, sharp } = loadLearned(browserStorage()) ?? { sharp: 1, tier: pickInitialTier({
     coarsePointer: matchMedia('(pointer: coarse)').matches,
     cores: navigator.hardwareConcurrency,
     memory: navigator.deviceMemory ?? 8, // Safari and Firefox do not tell
     width: innerWidth,
-  }));
+  }) };
+  applyTier(tier, sharp);
+}
+/** Follow what the device manages. New shaders make it stop for a moment, so those wait until nothing is going on. */
+let wanted = null;
+function watchQuality(ms) {
+  const step = frames.sample(ms);
+  if (step) wanted = adjust({ tier: state.tier, sharp: state.sharp }, step);
+  if (!wanted || (wanted.tier !== state.tier && state.phase !== 'aim' && state.phase !== 'modal')) return;
+  if (wanted.tier !== state.tier || wanted.sharp !== state.sharp) {
+    applyTier(wanted.tier, wanted.sharp);
+    saveLearned(wanted, browserStorage());
+  }
+  wanted = null;
 }
 applyQuality();
 
@@ -432,7 +449,7 @@ function newBalls() {
 }
 
 function place(id, x, y) {
-  Object.assign(state.balls[id], { x, y, z: 0, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, active: true });
+  Object.assign(state.balls[id], { x, y, z: 0, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, fall: 0, stick: null, active: true });
 }
 
 function placeRack(kind, seed) {
@@ -489,6 +506,8 @@ function syncZone() {
 
 function afterSetup() {
   endReplay();
+  drops.clear();
+  shuffleTurns();
   applyCueLook();
   recorder.clear(); // the last shot belongs to a table that is gone
   applyClothSpeed();
@@ -615,9 +634,39 @@ function normalizeAngle() {
 }
 
 const shownBalls = () => state.replay?.play.balls ?? state.balls;
-function syncMeshes(dt = 0) {
-  shownBalls().forEach((b, i) => syncBall(meshes[i], b, dt));
+const drops = createDrops(); // balls that have left the bed: in the pockets, on the floor
+// What is drawn: the balls between their last two steps, and those that have dropped. `out`: not on the bed.
+const drawn = Array.from({ length: 16 }, (_, id) => ({ ...createBall(id), active: false, out: false }));
+const before = drawn.map(() => ({ x: 0, y: 0, z: 0, there: false }));
+/** The engine moves in steps of 1/480 s, the screen in its own: without this a rolling ball trembles. */
+function keepPlaces(balls) {
+  balls.forEach((b, i) => { const p = before[i]; p.x = b.x; p.y = b.y; p.z = b.z - sunk(b); p.there = b.active; });
 }
+/** @param dt s the balls have turned for  @param share how far the picture is between the last two steps, 0 to 1 */
+function syncMeshes(dt = 0, share = 1) {
+  shownBalls().forEach((b, i) => {
+    const d = drawn[i];
+    d.active = b.active;
+    d.out = false;
+    if (b.active) {
+      drops.remove(b.id);
+      const p = before[i];
+      const [x, y, z] = [b.x, b.y, b.z - sunk(b)];
+      const k = p.there ? share : 1;
+      d.x = k < 1 ? p.x + (x - p.x) * k : x;
+      d.y = k < 1 ? p.y + (y - p.y) * k : y;
+      d.z = k < 1 ? p.z + (z - p.z) * k : z;
+    } else {
+      const gone = drops.get(b.id);
+      if (gone) { d.active = d.out = true; d.x = gone.x; d.y = gone.y; d.z = gone.z; }
+    }
+    const turns = b.active ? b : drops.get(b.id);
+    if (turns) { d.wx = turns.wx; d.wy = turns.wy; d.wz = turns.wz; }
+    syncBall(meshes[i], d, dt);
+  });
+}
+/** New balls on the table: no two with their number the same way up. */
+function shuffleTurns() { for (const m of meshes) m.quaternion.random(); }
 
 // ---------- Prediction overlay ----------
 function pathPts(path, from, to) {
@@ -757,6 +806,7 @@ function cutText(info) {
   return parts.join(' · ');
 }
 
+let labelHalf = 0;
 const LABEL_GAP = 22; // px between the label and the top of the ball it belongs to
 function updateCutLabel() {
   const label = $('cutLabel');
@@ -783,8 +833,9 @@ function updateCutLabel() {
     _v.set(info.object.x, 2 * R, -info.object.y).project(camera);
     y = Math.min(y, (-_v.y * 0.5 + 0.5) * innerHeight - LABEL_GAP);
   }
-  label.textContent = text;
-  const half = label.offsetWidth / 2 + 4;
+  if (label.textContent !== text) { label.textContent = text; labelHalf = 0; }
+  labelHalf ||= label.offsetWidth / 2 + 4; // asking for it makes the browser lay the page out
+  const half = labelHalf;
   label.style.left = `${Math.max(half, Math.min(innerWidth - half, (_v.x * 0.5 + 0.5) * innerWidth))}px`;
   label.style.top = `${y}px`;
 }
@@ -903,6 +954,8 @@ function syncCheekUI(info) {
 // ---------- HUD ----------
 const side = (deg) => (Math.abs(deg) < 0.05 ? '' : deg > 0 ? ' (trái)' : ' (phải)');
 
+const metricLists = document.querySelectorAll('.metrics');
+let shownRows = '';
 function renderHud(info) {
   syncCheekUI(info);
   $('hud').hidden = state.lines === 'off';
@@ -928,7 +981,7 @@ function renderHud(info) {
     if (info.landing) rows.push(['Hạ cánh sau', `${info.landing.t.toFixed(2)} s`]);
   }
   const html = rows.map(([k, v, hl]) => `<dt${hl ? ' class="hl"' : ''}>${k}</dt><dd${hl ? ' class="hl"' : ''}>${v}</dd>`).join('');
-  for (const list of document.querySelectorAll('.metrics')) list.innerHTML = html;
+  if (html !== shownRows) { shownRows = html; for (const list of metricLists) list.innerHTML = html; }
 
   const v = $('verdict');
   v.className = '';
@@ -2211,7 +2264,7 @@ const AIM_KEYS = ['tipSet', 'raise', 'elev', 'chalk', 'cue', 'breakPower', 'call
 function saveUndo() {
   state.undo = {
     ...Object.fromEntries(AIM_KEYS.map((k) => [k, state[k]])),
-    balls: cloneBalls(state.balls), shot: { ...state.shot }, level: state.level && { ...state.level },
+    balls: cloneBalls(state.balls), drops: drops.save(), shot: { ...state.shot }, level: state.level && { ...state.level },
     stance: state.stance === 'walking' ? 'standing' : state.stance, pushOut: $('pushOut').checked, game: state.game?.save(),
   };
 }
@@ -2298,8 +2351,9 @@ function contact(speed, byHand, follow, stray = 0) {
   const slipped = !state.lesson && slips(off, grip, Math.random());
   if (slipped) shot = miscued(shot, Math.min(grip, off), Math.random(), spec().mass);
   state.chalk = settings.autoChalk || state.lesson ? 1 : chalkAfter(state.chalk, off);
-  const { info, sim } = predict(state.balls, shot, state.horizon); // of the shot as it was hit, not as it was meant
+  const { sim } = predict(state.balls, shot, 0.12); // of the shot as it was hit; longer than the cue goes on for
   const touching = touchingCue(state.balls);
+  drops.sweep();
   recorder.begin({ balls: state.balls, shot });
   strike(state.balls[0], shot.angle, shot.speed, shot.a, shot.b, shot.elev, shot.jump, shot.endMass, shot.stick);
   follow = heldBack(state.balls[0].stick, sim.events) ?? follow;
@@ -2311,7 +2365,7 @@ function contact(speed, byHand, follow, stray = 0) {
   state.simT = 0;
   state.swing = null;
   drag = null;
-  state.struck = { speed: shot.speed, power, byHand, stray, slipped, touching, t: 0, follow, cut: info.hit ? info.absCut : null, thrown: info.hit && Math.abs(info.thrown) >= 1 ? throwLabel(info) : null };
+  state.struck = { drops: drops.save(), speed: shot.speed, power, byHand, stray, slipped, touching, t: 0, follow };
   state.phase = 'run';
   clearAids();
 }
@@ -2353,6 +2407,7 @@ async function retakeShot() {
   // It takes something away from one of two people at the table: neither should do it by a slip of the finger.
   if (g && !g.solo && !await ask('Đánh lại cú vừa rồi?', 'Bi, lượt, lỗi và bi đã ăn trở về như trước cú đánh.', 'Đánh lại', 'Không')) return;
   state.balls = cloneBalls(u.balls);
+  drops.restore(u.drops);
   state.shot = { ...u.shot };
   for (const k of AIM_KEYS) state[k] = u[k];
   state.level = u.level;
@@ -2519,7 +2574,14 @@ function strayText(stray) {
 
 /** What just happened, once the balls have stopped: also the only analysis there is without assistance. */
 function showShotCard() {
-  const { speed, power, byHand, cut, thrown, stray, slipped } = state.struck;
+  const { speed, power, byHand, stray, slipped } = state.struck;
+  const played = recorder.last();
+  if (played && state.struck.cut === undefined) { // worked out now: at the strike it would make the picture stop
+    const { info } = predict(played.balls, played.shot, state.horizon);
+    state.struck.cut = info.hit ? info.absCut : null;
+    state.struck.thrown = info.hit && Math.abs(info.thrown) >= 1 ? throwLabel(info) : null;
+  }
+  const { cut = null, thrown = null } = state.struck;
   const first = buildReport().firstContact;
   const parts = [`${byHand ? 'Lực tay' : 'Lực'} ${power}/100 (${speed.toFixed(1)} m/s)`];
   if (slipped) parts.push('trượt cơ');
@@ -2545,8 +2607,9 @@ function startReplay() {
   endDrag();
   state.replay = {
     play: createPlayback(record), record, hold: 0, back: state.phase, top: state.replayTop ?? state.view === 'top', resized: false,
-    saved: { pos: camera.position.clone(), look: controls.target.clone(), fov: camera.fov, turned: state.turned },
+    saved: { drops: drops.save(), pos: camera.position.clone(), look: controls.target.clone(), fov: camera.fov, turned: state.turned },
   };
+  drops.restore(state.struck.drops);
   state.phase = 'replay';
   $('shotText').textContent = 'Đang xem lại, chậm ½';
   $('replay').textContent = 'Dừng xem lại';
@@ -2583,9 +2646,11 @@ function toggleReplayTop() {
 
 function runReplay(dt) {
   const r = state.replay;
-  const events = r.play.step(dt * REPLAY_RATE);
+  runDrops(dt * REPLAY_RATE);
+  const events = r.play.step(dt * REPLAY_RATE, keepPlaces);
+  drops.take(events);
   hearBalls(events, r.play.balls, r.play.simTime, REPLAY_RATE);
-  syncMeshes(dt * REPLAY_RATE);
+  syncMeshes(dt * REPLAY_RATE, r.play.share);
   if (r.play.done && (r.hold += dt) > REPLAY_HOLD) stopReplay();
 }
 
@@ -2594,6 +2659,7 @@ function endReplay() {
   if (!state.replay) return;
   const { saved, back } = state.replay;
   state.replay = null;
+  drops.restore(saved.drops);
   state.phase = back;
   audio.stopAll();
   audio.rolling(0);
@@ -2802,19 +2868,29 @@ let acc = 0;
 function runSimulation(dt) {
   const rate = state.slowmo ? 0.25 : 1;
   const heard = state.events.length;
-  acc += dt * rate;
-  let steps = 0;
-  while (acc >= SIM_DT && steps < 80) {
-    const seen = state.events.length;
-    stepWorld(state.balls, SIM_DT, state.events, state.simT);
-    state.watch.step(state.balls, state.events.slice(seen));
-    state.simT += SIM_DT;
-    acc -= SIM_DT;
-    steps++;
+  runDrops(dt * rate);
+  let still = !isMoving(state.balls);
+  if (!still) {
+    acc += dt * rate;
+    for (let steps = 0; acc >= SIM_DT && steps < 80; steps++) {
+      const seen = state.events.length;
+      keepPlaces(state.balls);
+      stepWorld(state.balls, SIM_DT, state.events, state.simT);
+      state.watch.step(state.balls, state.events.slice(seen));
+      state.simT += SIM_DT;
+      acc -= SIM_DT;
+    }
+    still = !isMoving(state.balls);
   }
-  if (steps) syncMeshes(steps * SIM_DT);
-  hearBalls(state.events.slice(heard), state.balls, state.simT, rate);
-  if (!isMoving(state.balls)) finishShot();
+  const events = state.events.slice(heard);
+  drops.take(events);
+  syncMeshes(dt * rate, still ? 1 : acc / SIM_DT);
+  hearBalls(events, state.balls, state.simT, rate);
+  if (still && !drops.falling) finishShot(); // not before the last one is down: it may be put back on the table
+}
+
+function runDrops(dt) {
+  for (const k of drops.step(dt)) audio.knock(k.speed, k.x, k.y);
 }
 
 function hearBalls(events, balls, simTime, rate) {
@@ -2831,11 +2907,14 @@ function refreshAim() {
     state.level.told = true;
     toast(settings.bridge === 'closed' ? 'Tay đã sát nỉ, hạ nữa thì cơ dốc lên. Cầu hở (phím B) hạ được thấp hơn' : 'Hạ nữa thì cơ phải dốc lên một chút để không chạm tay hoặc băng', 2600);
   }
-  state.pending = predict(state.balls, shotNow(powerToSpeed(state.shot.power)), state.horizon);
+  // At "Thật" nothing of the prediction is shown or told, so it is not worked out either
+  state.pending = state.lines === 'off' ? null : predict(state.balls, shotNow(powerToSpeed(state.shot.power)), state.horizon);
   syncRaise();
   syncTip(); // it goes with the way the cue lies and with what the ball runs into
-  drawOverlay(state.pending);
-  renderHud(state.pending.info);
+  if (state.pending) {
+    drawOverlay(state.pending);
+    renderHud(state.pending.info);
+  }
   syncBreakPower(); // the cue ball may have been dragged out of the kitchen
   updateCallUI();
   syncPlayBar(); // the hint depends on the bridge
@@ -2912,22 +2991,44 @@ function moveCamera(dt) {
 }
 
 const _dir = new THREE.Vector3();
-const clock = new THREE.Clock();
-function tick() {
-  const elapsed = clock.getDelta();
-  if (settings.quality === 'auto' && !document.hidden) { // a hidden page is slowed down on purpose
-    const step = frames.sample(elapsed * 1000);
-    if (step && stepTier(state.tier, step) !== state.tier) applyTier(stepTier(state.tier, step));
-  }
-  frame(Math.min(elapsed, 0.05));
+let last = null; // ms, the screen's own time of the last frame: steadier than reading a clock when the callback runs
+let drawnAt = null; // the last frame that was really drawn
+function tick(now) {
   requestAnimationFrame(tick);
+  const elapsed = last === null ? 0 : Math.max(0, now - last);
+  last = now;
+  const draw = frame(Math.min(elapsed / 1000, 0.05), now);
+  if (!draw) { drawnAt = null; return; }
+  // Only frames that follow on a drawn one tell how long drawing takes; a hidden page is slowed down on purpose
+  if (settings.quality === 'auto' && !document.hidden && drawnAt !== null) watchQuality(now - drawnAt);
+  drawnAt = now;
 }
 
-function frame(dt) {
+const LINGER = 900; // ms the picture is kept up after the last thing that happened: hand, sleeve and camera ease out in that time
+let awake = 0; // ms, until when to draw whatever happens
+/** Something changed that may show. */
+const wake = () => { awake = performance.now() + LINGER; };
+for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'wheel', 'keydown', 'keyup', 'input', 'change', 'click', 'resize', 'focus', 'pageshow']) addEventListener(type, wake, { capture: true, passive: true });
+document.addEventListener('visibilitychange', wake);
+renderer.domElement.addEventListener('webglcontextrestored', wake);
+const _seen = new THREE.Matrix4();
+/** A player who sits and thinks looks at a still picture: drawing it again 60 times a second only warms the phone. */
+function showsNews(now) {
+  const still = state.phase === 'aim' || state.phase === 'modal';
+  if (!still || state.dirty || drops.moving || drag || keys.size || body.walking) wake();
+  const moved = !_seen.equals(camera.matrixWorld);
+  _seen.copy(camera.matrixWorld);
+  return moved || now === undefined || now < awake;
+}
+
+/** One step of everything. @returns whether it was drawn; without the time it always is */
+function frame(dt, now) {
+  const news = showsNews(now);
+  if (state.phase !== 'run' && state.phase !== 'replay' && drops.moving) { runDrops(dt); syncMeshes(dt); }
   advanceShot(dt);
   moveCamera(dt);
   body.draw(dt, { ownEyes: state.view === 'player', cueShown: cueShown() });
-  table.update(shownBalls(), cues);
+  table.update(drawn, cues);
   camera.getWorldDirection(_dir);
   audio.setListener(camera.position.x, -camera.position.z, _dir.x, -_dir.z);
 
@@ -2940,7 +3041,10 @@ function frame(dt) {
   const lampVisible = camera.position.y < room.lampY - 0.1;
   for (const m of room.lampParts) m.visible = lampVisible;
   updateCutLabel();
+  camera.updateMatrixWorld();
+  if (!news && _seen.equals(camera.matrixWorld)) return false;
   renderer.render(scene, camera);
+  return true;
 }
 
 addEventListener('resize', () => { resize(); drawTipPad(); });

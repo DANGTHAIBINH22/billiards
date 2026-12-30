@@ -19,6 +19,7 @@ export const KINDS = {
   tip: { lo: 0.4, hi: 10.5, gain: 0.5, exp: 0.6, duration: 0.045, bins: 5 },
   miscue: { lo: 0.4, hi: 10.5, gain: 0.7, exp: 0.4, duration: 0.07, bins: 3 },
   land: { lo: 0.1, hi: 3, gain: 0.5, exp: 0.8, duration: 0.06, bins: 4 },
+  floor: { lo: 0.25, hi: 6, gain: 0.7, exp: 0.7, duration: 0.16, bins: 4 },
   pocket: { lo: POCKET_DROP, hi: 7, gain: 0.6, exp: 0.5, duration: 0.7, bins: 4 },
 };
 
@@ -105,6 +106,10 @@ const GENERATORS = {
   },
   land(buf, speed, b, sr, rand) {
     addThud(buf, { freq: 150 + 100 * b, tau: 0.01, cutoff: 700 + 1300 * b, noiseTau: 0.003, noise: 0.5 }, sr, rand);
+  },
+  // A ball on floorboards: a hard knock and the hollow under them.
+  floor(buf, speed, b, sr, rand) {
+    addThud(buf, { freq: 190 + 60 * b, tau: 0.03, cutoff: 1500 + 1800 * b, noiseTau: 0.004, noise: 0.6 }, sr, rand);
   },
   // Leather thud, then the ball knocking against others on its way down.
   pocket(buf, speed, b, sr, rand) {
@@ -451,6 +456,14 @@ export function createAudio({ contextFactory = defaultContext, volume = 0.7, mut
       const late = ctx.currentTime + 0.002 - toTime(Math.min(...events.map((e) => e.t)));
       if (late > 0) clock.at += late;
       playAll(eventsToHits(events, { toTime, listener, active: voices.map((v) => v.hit), memory }));
+    },
+
+    /** A ball that has left the table lands on the floor, now. */
+    knock(speed, x, y) {
+      if (!running() || level() === 0) return;
+      prune();
+      const hit = makeHit('floor', speed, ctx.currentTime + 0.002, placeInStereo(x, y, listener), Math.random);
+      playAll(limitVoices([hit], voices.map((v) => v.hit), VOICE_LIMIT));
     },
 
     /** Summed speed (m/s) of the balls on the cloth, each frame. Pass 0 when they stop. */

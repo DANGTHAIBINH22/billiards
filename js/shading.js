@@ -228,7 +228,7 @@ export function feedBalls(balls) {
   gridData.fill(0);
   let n = 0;
   for (const b of balls) {
-    if (!b.active || n >= MAX_BALLS) continue;
+    if (!b.active || b.out || n >= MAX_BALLS) continue; // out: down a pocket or on the floor
     markGrid(b.x, R + b.z, -b.y, n);
     uniforms.uBalls.value[n++].set(b.x, R + b.z, -b.y, b.id);
   }
