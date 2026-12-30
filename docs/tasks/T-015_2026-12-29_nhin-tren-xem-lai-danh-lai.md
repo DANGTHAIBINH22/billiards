@@ -2,7 +2,7 @@
 
 | Status | Quy mô | Ngày tạo | Cập nhật | Liên quan |
 |---|---|---|---|---|
-| Xong code, chưa lên trang thật | M | 2026-12-29 | 2026-12-29 | T-001, T-008, T-012, T-014 |
+| Done, lên trang thật 2026-12-30 13:46 | M | 2026-12-29 | 2026-12-30 | T-001, T-008, T-012, T-014 |
 
 ## 1. Bối cảnh
 Người chơi yêu cầu: "thêm 1 góc nhìn từ trên xuống nữa, cho phép xem lại, đánh lại".

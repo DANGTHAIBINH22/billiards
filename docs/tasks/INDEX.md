@@ -16,4 +16,4 @@
 | T-012 | [Cơ, đầu tẩy, mặt bàn đúng số đo và chế độ chơi một người](T-012_2026-12-25_dung-cu-ban-va-che-do-mot-nguoi.md) | Done | 2026-12-25 |
 | T-013 | [Chỉnh cầu tay và cơ cao thấp](T-013_2026-12-25_cau-tay-cao-thap.md) | Done | 2026-12-25 |
 | T-014 | [Tiến lùi xa gần khi ngắm](T-014_2026-12-25_xa-gan-khi-ngam.md) | Done | 2026-12-25 |
-| T-015 | [Nhìn từ trên, xem lại, đánh lại](T-015_2026-12-29_nhin-tren-xem-lai-danh-lai.md) | Xong code | 2026-12-29 |
+| T-015 | [Nhìn từ trên, xem lại, đánh lại](T-015_2026-12-29_nhin-tren-xem-lai-danh-lai.md) | Done | 2026-12-29 |
