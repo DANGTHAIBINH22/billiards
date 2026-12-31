@@ -21,11 +21,12 @@ function position({ kind, balls, group = null, ...set }) {
 }
 const choose = (ctx, seed = 1) => drain(think(ctx, { rand: seeded(seed) }));
 
-test('an open ball is called and played for the pocket it goes to', () => {
+test('an open ball is played without a word: it is obvious where it goes', () => {
   const { ctx } = position({ kind: 10, balls: { 0: [0.2, 0.1], 1: [0.75, 0.35], 10: [-0.9, -0.3] } });
   const plan = choose(ctx());
   assert.equal(plan.type, 'pot');
-  assert.deepEqual(plan.call, { ball: 1, pocket: 3 });
+  assert.equal(plan.first, 1);
+  assert.equal(plan.call, null);
   assert.ok(plan.chance > 0.8);
 });
 
@@ -52,6 +53,7 @@ test('on the 8 it calls the 8 or plays safe, never another ball', () => {
   const plan = choose(ctx('casual'));
   assert.equal(plan.first, 8);
   assert.ok(plan.call === null || plan.call.ball === 8);
+  assert.equal(plan.safe, plan.type === 'safe');
 });
 
 test('the time it may take is kept, and a plan comes out all the same', () => {

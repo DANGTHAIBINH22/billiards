@@ -120,6 +120,7 @@
   <link rel="modulepreload" href="/js/cue.js">
   <link rel="modulepreload" href="/js/draw.js">
   <link rel="modulepreload" href="/js/rules.js">
+  <link rel="modulepreload" href="/js/call.js">
   <link rel="modulepreload" href="/js/scenario.js">
   <link rel="modulepreload" href="/js/player/cue-pose.js">
   <link rel="modulepreload" href="/js/player/lift.js">
@@ -335,12 +336,13 @@
     </div>
 
     <div class="group" id="callGroup" hidden>
-      <h3>Gọi lỗ <span id="callInfo"></span></h3>
-      <div class="call-balls" id="callBalls" aria-label="Chọn bi để gọi" hidden></div>
+      <h3>Chỉ lỗ <span id="callInfo"></span></h3>
+      <div class="call-balls" id="callBalls" aria-label="Đôn bi: chọn bi sẽ vào lỗ" hidden></div>
       <div class="pockets" id="pocketBtns">
         <button data-pocket="2">Góc T-trái</button><button data-pocket="5">Giữa trên</button><button data-pocket="3">Góc T-phải</button>
         <button data-pocket="0">Góc D-trái</button><button data-pocket="4">Giữa dưới</button><button data-pocket="1">Góc D-phải</button>
       </div>
+      <label class="check" id="safeBox" hidden><input id="safe" type="checkbox"> Xin chạy đạn: bi vào vẫn nhường lượt</label>
     </div>
 
     <div class="group" id="practiceGroup">

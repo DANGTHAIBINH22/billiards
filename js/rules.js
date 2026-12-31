@@ -11,11 +11,14 @@
 //   railCount: number,               distinct object balls that touched a cushion (for the break)
 //   past: number,                    distinct object balls potted or gone past the head string (for the break)
 //   doubleHit: bool,                 see struckTwice
-//   call: {ball, pocket}|null,
+//   call: {ball, pocket}|null,       what was called before the shot; ball null: the one that is hit first
+//   plain: {ball, pocket}|null,      the ball sent straight into a pocket: such a shot needs no call, see call.js
+//   safe: bool,                      8-ball: a safety was called, the turn passes whatever drops
 //   pushOut: bool,
 // }
 import { R, TABLE } from './physics.js';
 import { HEAD_STRING_X } from './racks.js';
+import { plainPot } from './call.js';
 
 export const KINDS = { 8: '8-ball', 9: '9-ball', 10: '10-ball' };
 const SOLIDS = [1, 2, 3, 4, 5, 6, 7];
@@ -83,7 +86,7 @@ const SPLIT = 0.001; // s: of two balls hit within this time nobody can tell whi
  * @param touching balls the cue ball was frozen to
  * @param past see watchShot
  */
-export function readShot(events, { legal = null, touching = [], past = new Set(), call = null, pushOut = false } = {}) {
+export function readShot(events, { legal = null, touching = [], past = new Set(), call = null, pushOut = false, safe = false } = {}) {
   const hits = events.filter((e) => e.type === 'ball' && (e.a === 0 || e.b === 0));
   const met = (e) => (e.a === 0 ? e.b : e.a);
   const first = hits.find((e) => e.t - hits[0].t <= SPLIT && legal?.includes(met(e))) ?? hits[0];
@@ -103,6 +106,8 @@ export function readShot(events, { legal = null, touching = [], past = new Set()
     railCount: new Set(rails.filter((e) => e.id !== 0).map((e) => e.id)).size,
     past: new Set([...past, ...pocketed.map((p) => p.id)]).size,
     call,
+    plain: plainPot(events, first && met(first)),
+    safe,
     pushOut,
     doubleHit: struckTwice(events, touching),
   };
@@ -192,15 +197,13 @@ export function createGame({ kind, players = ['Người chơi 1', 'Người chơ
     return groupBalls(p.group).filter((id) => g.onTable.has(id));
   };
 
-  g.needsCall = () => {
-    if (g.isBreak) return false;
-    return kind !== 9;
-  };
+  /** Calls count here: a ball that does not go straight into its pocket has to be called (1.7, 4.6, 6.5). */
+  g.needsCall = () => !g.isBreak && kind !== 9;
 
   /** The only ball that may be called, or null when the player has a choice. */
   g.mustCall = () => { const legal = g.legalFirst(); return kind === 8 && legal.length === 1 && legal[0] === 8 ? 8 : null; };
 
-  /** An 8-ball shot may go uncalled: that is a safety, and the turn passes whatever drops (WPA 1.7, 4.6). An 8 that drops loses. */
+  /** In 8-ball a safety may be called: the turn passes whatever drops (WPA 1.7, 4.6). An 8 that drops loses. 10-ball has none (6.5). */
   g.mayPlaySafe = () => kind === 8 && g.needsCall();
 
   /** The shot after a break without a foul, whoever plays it (WPA 5.4, 6.4), unless the three-ball rule takes it away. */
@@ -314,6 +317,9 @@ export function createGame({ kind, players = ['Người chơi 1', 'Người chơ
     const pocketed = report.pocketed;
     const pocketedIds = pocketed.map((p) => p.id);
     const targets = g.legalFirst();
+    // An obvious shot calls itself; whatever was called goes before that
+    const call = report.safe && kind === 8 ? null : report.call ? { ...report.call, ball: report.call.ball ?? report.firstContact } : report.plain ?? null;
+    const unsaid = !report.call && !call && !report.safe; // whatever drops now should have been called
     const eightWasTarget = kind === 8 && targets.includes(8) && (targets.length === 1 || report.firstContact === 8);
 
     if (report.scratch) foul.push('Bi cái xuống lỗ');
@@ -353,13 +359,13 @@ export function createGame({ kind, players = ['Người chơi 1', 'Người chơ
 
     if (kind === 8) {
       const nonCue = pocketed;
-      const made = !!report.call && report.call.ball !== 8 && pocketed.some((p) => p.id === report.call.ball && p.pocket === report.call.pocket);
+      const made = !!call && call.ball !== 8 && pocketed.some((p) => p.id === call.ball && p.pocket === call.pocket);
       if (eightWasTarget && pocketedIds.includes(8)) {
-        const okCall = report.call && report.call.ball === 8 && nonCue.find((p) => p.id === 8).pocket === report.call.pocket;
+        const okCall = call && call.ball === 8 && nonCue.find((p) => p.id === 8).pocket === call.pocket;
         if (!foul.length && okCall) winner = me;
         else {
           winner = opp;
-          why = foul.length ? `Bi 8 vào lỗ cùng lúc phạm lỗi: ${foul.join(', ')}.` : 'Bi 8 vào lỗ không đúng như đã gọi.';
+          why = foul.length ? `Bi 8 vào lỗ cùng lúc phạm lỗi: ${foul.join(', ')}.` : report.safe ? 'Bi 8 vào lỗ khi xin chạy đạn.' : unsaid ? 'Bi 8 vào không phải cú thẳng mà chưa chỉ lỗ.' : 'Bi 8 vào không đúng lỗ đã chỉ.';
         }
       } else if (pocketedIds.includes(8)) {
         winner = opp;
@@ -369,7 +375,7 @@ export function createGame({ kind, players = ['Người chơi 1', 'Người chơ
         valid = nonCue.filter((p) => p.id !== 8).map((p) => p.id);
         // The called ball decides the group; whatever drops along with it does not matter (WPA 4.4)
         if (!P.group && !foul.length && made) {
-          P.group = groupOf(report.call.ball);
+          P.group = groupOf(call.ball);
           g.players[opp].group = P.group === 'solid' ? 'stripe' : 'solid';
         }
       }
@@ -381,8 +387,9 @@ export function createGame({ kind, players = ['Người chơi 1', 'Người chơ
       }
       for (const id of report.off) if (id !== 0) g.onTable.delete(id);
       if (report.off.includes(8)) { winner = opp; why = 'Bi 8 nhảy khỏi bàn.'; }
-      const keep = !foul.length && made && groupOf(report.call.ball) === P.group && winner === null;
-      return conclude({ foul, keep, winner, respot, why });
+      const keep = !foul.length && made && groupOf(call.ball) === P.group && winner === null;
+      const mine = pocketedIds.some((id) => id !== 8 && (!P.group || groupOf(id) === P.group));
+      return conclude({ foul, keep, winner, respot, why, note: keep || !mine || made ? '' : report.safe ? 'Xin chạy đạn nên nhường lượt. ' : missed(unsaid) });
     }
 
     if (kind === 9) {
@@ -397,8 +404,7 @@ export function createGame({ kind, players = ['Người chơi 1', 'Người chơ
       return conclude({ foul, keep: !foul.length && (valid.length > 0 || winner !== null), winner, respot });
     }
 
-    // 10-ball: ball and pocket are called. What drops stays down, all but the 10, which wins as the last ball only.
-    const call = report.call;
+    // 10-ball: ball and pocket are called, unless obvious. What drops stays down, all but the 10, which wins as the last ball only.
     const made = !foul.length && !!call && pocketed.some((p) => p.id === call.ball && p.pocket === call.pocket);
     for (const id of pocketedIds) g.onTable.delete(id);
     dropLost(report.off, respot);
@@ -412,12 +418,16 @@ export function createGame({ kind, players = ['Người chơi 1', 'Người chơ
       // Pocketed, but not as called: the other player chooses who shoots (WPA 6.6)
       g.pendingPushout = { pusher: me };
       res.wrongPocket = true;
-      g.message = res.message = `Bi vào không đúng như đã gọi. ${g.players[opp].name}: đánh từ thế này hoặc trả lượt.`;
+      res.why = missed(unsaid);
+      g.message = res.message = `${res.why}${g.players[opp].name}: đánh từ thế này hoặc trả lượt.`;
     }
     return res;
   };
 
-  function conclude({ foul, keep, winner, respot, why = '' }) {
+  /** Why a ball that dropped does not count. */
+  const missed = (unsaid) => (unsaid ? 'Bi vào không phải cú thẳng mà chưa chỉ lỗ. ' : 'Bi vào không đúng như đã chỉ. ');
+
+  function conclude({ foul, keep, winner, respot, why = '', note = '' }) {
     const me = g.current;
     const opp = other(me);
     const P = g.players[me];
@@ -440,7 +450,7 @@ export function createGame({ kind, players = ['Người chơi 1', 'Người chơ
     }
     return finish({
       foul, next: keep ? me : opp, ballInHand: false, respot,
-      message: keep ? `${P.name} tiếp tục đánh.` : `Đến lượt ${g.players[opp].name}.`,
+      message: keep ? `${P.name} tiếp tục đánh.` : `${note}Đến lượt ${g.players[opp].name}.`,
     });
   }
 

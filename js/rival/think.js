@@ -59,7 +59,7 @@ function setting(ctx, rand) {
   };
 
   /** Play a shot to the end and let the rules judge it. @returns { value, keep, foul, report, balls } */
-  s.play = (table, shot, { call = null, pushOut = false } = {}) => {
+  s.play = (table, shot, { call = null, pushOut = false, safe = false } = {}) => {
     s.sims++;
     const now = cloneBalls(table);
     const touching = touchingCue(now);
@@ -72,7 +72,7 @@ function setting(ctx, rand) {
       stepWorld(on, DT, events, t);
       watch.step(now, events.slice(seen));
     }
-    const report = readShot(events, { legal: s.legal, touching, past: watch.past, call, pushOut });
+    const report = readShot(events, { legal: s.legal, touching, past: watch.past, call, pushOut, safe });
     g.restore(ctx.memory);
     const res = g.endShot(report);
     for (const id of res.respot ?? []) {
@@ -335,21 +335,16 @@ function* quiet(s, tables, budget, late) {
     const lie = settle(s, c.on, c.angle, 0, c.b, 60 * DEG);
     if (!lie) continue;
     const shot = { cue: 'play', angle: c.angle, speed: c.speed, ...lie };
-    const call = quietCall(s, c.first);
-    const r = s.play(c.on, shot, { call });
+    const type = s.level.knows.includes('safe') ? 'safe' : 'hit';
+    const r = s.play(c.on, shot, { safe: saysSafe(s, type) });
     yield;
-    if (!r.foul) out.push({ type: s.level.knows.includes('safe') ? 'safe' : 'hit', first: c.first, cue: c.cue, on: c.on, shot, call, guess: r.value });
+    if (!r.foul) out.push({ type, first: c.first, cue: c.cue, on: c.on, shot, call: null, guess: r.value });
   }
   return out;
 }
 
-/** 10-ball has every shot called, a safety as well; 8-ball lets it go uncalled. */
-const quietCall = (s, ball) => {
-  if (s.kind !== 10) return null;
-  const b = s.balls[ball];
-  const far = (p) => Math.hypot(p.x - b.x, p.y - b.y);
-  return { ball, pocket: POCKETS.indexOf(POCKETS.reduce((p, q) => (far(q) < far(p) ? q : p))) };
-};
+/** A safety is called in 8-ball; 10-ball has no such call (6.5). */
+const saysSafe = (s, type) => s.kind === 8 && type === 'safe';
 
 /** Nothing can be hit straight away: off the cushions. Turn once round the table and see where the cue ball arrives. */
 function* kicks(s, on, late) {
@@ -379,10 +374,9 @@ function* kicks(s, on, late) {
       const lie = settle(s, on, angle, 0, 0.1, 60 * DEG);
       if (!lie) continue;
       const shot = { cue: 'play', angle, speed, ...lie };
-      const call = quietCall(s, r.id);
-      const p = s.play(on, shot, { call });
+      const p = s.play(on, shot);
       yield;
-      out.push({ type: 'kick', first: r.id, cue: null, on, shot, call, rails: r.rails, guess: p.value * (p.foul ? 0.6 : 1) });
+      out.push({ type: 'kick', first: r.id, cue: null, on, shot, call: null, rails: r.rails, guess: p.value * (p.foul ? 0.6 : 1) });
     }
   }
   return out;
@@ -435,7 +429,7 @@ function breakShot(s) {
  * Choose a shot. A generator, so that it can be run in slices: every step is a shot or so tried out.
  * @param ctx { balls: [{ id, x, y, active }], memory: game.save(), level, gear, breakWay }
  * @param rand uniform 0-1  @param late (share) => whether that share of the time is over: looking stops then, with the best so far
- * @returns the plan: { type, cue: {x, y} to put the cue ball, or null, shot: { cue, angle, speed, a, b, elev }, call, pushOut,
+ * @returns the plan: { type, cue: {x, y} to put the cue ball, or null, shot: { cue, angle, speed, a, b, elev }, call, pushOut, safe,
  *   chance, first, dir, naive, error: { aim, angle, a, b, speed }, sims }. `error` is what this player's arm makes of it:
  *   aim goes into where the cue is laid, the rest happens while it is swung.
  */
@@ -499,7 +493,7 @@ export function* think(ctx, { rand = Math.random, late = () => false } = {}) {
     let value = 0;
     let kept = 0;
     for (let i = 0; i < level.again; i++) {
-      const r = s.play(p.on, s.shaky(p.shot, doubt(level, p), feel(p)), { call: p.call, pushOut: p.type === 'push' });
+      const r = s.play(p.on, s.shaky(p.shot, doubt(level, p), feel(p)), { call: aloud(p), pushOut: p.type === 'push', safe: saysSafe(s, p.type) });
       value += r.value / level.again;
       kept += r.keep / level.again;
       yield;
@@ -509,6 +503,9 @@ export function* think(ctx, { rand = Math.random, late = () => false } = {}) {
   }
   return finished(s, best ?? lastResort(s, free));
 }
+
+/** What it says before the shot: only what is not obvious (1.7). A ball that goes straight in calls itself. */
+const aloud = (p) => (p.type === 'combo' || p.type === 'bank' ? p.call : null);
 
 const FEEL = 1.7;
 /** Leaving two balls just so is practised less, and forgives less, than sending one into a pocket. */
@@ -542,7 +539,7 @@ function lastResort(s, free) {
   const t = on.filter((b) => b.active && s.legal.includes(b.id)).sort((p, q) => far(p) - far(q))[0];
   const angle = Math.atan2(t.y - on[0].y, t.x - on[0].x);
   const lie = settle(s, on, angle, 0, 0.1, 85 * DEG) ?? { a: 0, b: 0.1, elev: 10 * DEG };
-  return { type: 'hit', first: t.id, cue, on, shot: { cue: 'play', angle, speed: 2.4, ...lie }, call: quietCall(s, t.id) };
+  return { type: 'hit', first: t.id, cue, on, shot: { cue: 'play', angle, speed: 2.4, ...lie }, call: null };
 }
 
 function finished(s, p, wild = 1) {
@@ -550,7 +547,7 @@ function finished(s, p, wild = 1) {
   // Aimed as if the balls did not rub: what whoever has not learnt it yet gets wrong, always to the same side
   const misread = p.lane ? turn(p.angle - p.shot.angle) * (1 - s.level.reads) : 0;
   return {
-    type: p.type, cue: p.cue && { x: p.cue.x, y: p.cue.y }, shot: p.shot, call: p.call ?? null, pushOut: p.type === 'push',
+    type: p.type, cue: p.cue && { x: p.cue.x, y: p.cue.y }, shot: p.shot, call: aloud(p), pushOut: p.type === 'push', safe: saysSafe(s, p.type),
     first: p.first, dir: p.lane?.dir ?? null, chance: p.chance ?? null, value: p.value ?? null, sims: s.sims,
     error: { ...e, aim: e.aim * wild + misread, angle: e.angle * wild, speed: p.type === 'break' ? Math.min(1.05, 1 + (e.speed - 1) * 0.4) : e.speed },
   };

@@ -59,7 +59,8 @@ export function playMatch({ kind, levels, race = 1, seed = 1, rack = RACKS[kind]
     }
     if (!balls[0].active) throw new Error('no cue ball on the table');
     if (plan.pushOut && !g.canPushOut()) throw new Error('push-out out of turn');
-    if (g.needsCall() && !plan.pushOut && !plan.call && !g.mayPlaySafe()) throw new Error('shot not called');
+    if (plan.type === 'bank' || plan.type === 'combo' ? !plan.call && g.kind !== 9 : plan.call) throw new Error(`${plan.type}: called what is obvious, or kept quiet about what is not`);
+    if (plan.safe && !g.mayPlaySafe()) throw new Error('no safety to call here');
     if (plan.call && (g.mustCall() ?? plan.call.ball) !== plan.call.ball) throw new Error('called the wrong ball');
     const { shot: sh, error: e } = plan;
     for (const v of [sh.angle, sh.speed, sh.a, sh.b, sh.elev, e.aim, e.angle, e.a, e.b, e.speed]) if (!Number.isFinite(v)) throw new Error(`not a number in ${JSON.stringify(plan)}`);
@@ -75,7 +76,7 @@ export function playMatch({ kind, levels, race = 1, seed = 1, rack = RACKS[kind]
       watch.step(balls, events.slice(seen));
       if (t > 60) throw new Error('balls never stop');
     }
-    const report = readShot(events, { legal, touching, past: watch.past, call: plan.call, pushOut: plan.pushOut });
+    const report = readShot(events, { legal, touching, past: watch.past, call: plan.call, pushOut: plan.pushOut, safe: plan.safe });
     const { rack: before } = g;
     const res = g.endShot(report);
     Object.assign(log, { lastPlan: plan, lastRes: res, lastWho: who });

@@ -99,6 +99,7 @@ export function createQSkills({ best = null } = {}) {
   /** The one ball that has to be called, when there is no choice. */
   g.mustCall = () => (inRotation() ? lowest() : null);
   g.needsCall = () => !g.isBreak;
+  g.callsAll = true; // the test has every shot called, obvious or not
   g.canPushOut = () => false;
   /** After the break the cue ball may be moved behind the head string, for a point. */
   g.canMoveCue = () => g.fresh && !g.ballInHand;

@@ -8,6 +8,7 @@ import { makeBallMesh, syncBall, setBallQuality, BALL_COLORS } from './balls.js'
 import { BREAK_LOOK, RIVAL_LOOK, makeCue, makeJumpCue } from './cue.js';
 import { ribbon, flightLine, arcPoints, disposeGroup } from './draw.js';
 import { buildRack, spotPosition, spotOnRequest, breakZone, inZone, nearestFree, rackKindOf, BREAK_BOX_Y, BREAK_SPOT, HEAD_STRING_X, HEAD_SPOT, RACK_KINDS } from './racks.js';
+import { looksPlain } from './call.js';
 import { createGame, frozenToRail, groupOf, KINDS, readShot, rotationBall, struckTwice, touchingCue, watchShot } from './rules.js';
 import { TIP_LIMIT, TIP_MAX, LESSON_ID, RAISE, validateScenario, decodeScenario, encodeScenario, scenarioFromState, shotToState } from './scenario.js';
 import { naturalTip, raiseStep } from './player/cue-pose.js';
@@ -77,7 +78,8 @@ const state = {
   rack: null, // the rack this table was set up with: decides which lines are drawn on the cloth
   practice: { preset: 'cut30', seed: 1, zone: null }, // zone: where the cue ball may go for the break
   callPocket: null,
-  safeWarned: false, // told once that this shot goes uncalled
+  safeWarned: false, // told once this turn that an uncalled 8 loses
+  callTold: false, // told once this match which shots have to be called
   callBall: null, // tapped by the player for a combination; otherwise the ball that is on
   show: { deg: true, cheek: true }, // what to label on the object ball: cut angle, contact point / thickness
   cheek: false, // drag on the table sets the contact point on the object ball
@@ -573,6 +575,7 @@ function afterSetup() {
 
 /** A game for one: `mode` is 'ghost' or 'qskills'. */
 function startSolo({ mode, kind, rack9 = '9high', race = 5, box = true }) {
+  state.callTold = false;
   if (!allowed('solo')) return;
   leaveScenario();
   const k = Number(kind);
@@ -595,6 +598,7 @@ function dealRack() {
   state.callPocket = null;
   state.callBall = null;
   state.safeWarned = false;
+  $('pushOut').checked = $('safe').checked = false;
   state.undo = null;
   afterSetup();
   takeTurns();
@@ -605,6 +609,7 @@ function dealRack() {
  * @param level one of LEVELS: the second player is the computer
  */
 function startMatch({ kind, rack9 = '9high', names, threeBall = true, race = 1, opener = 0, box = true, level = null }) {
+  state.callTold = false;
   if (!allowed(level ? 'rival' : 'match')) return;
   const k = Number(kind);
   leaveScenario();
@@ -1328,33 +1333,35 @@ function updateCallUI() {
     b.classList.toggle('on', Number(b.dataset.pocket) === pocket);
     b.setAttribute('aria-pressed', Number(b.dataset.pocket) === pocket);
   });
-  $('callInfo').textContent = pocket != null && ball == null ? `${pocketName(pocket)} (chọn bi)` : pocket != null ? `bi ${ball} → ${pocketName(pocket)}` : g.mayPlaySafe?.() ? '(chưa gọi: đánh thủ)' : '(chọn lỗ)';
+  const safe = saysSafe(g);
+  $('safeBox').hidden = !(g.mayPlaySafe?.() && !g.solo);
+  $('callInfo').textContent = safe ? '(xin chạy đạn)' : pocket != null ? `${ball == null ? 'bi chạm đầu tiên' : `bi ${ball}`} → ${pocketName(pocket)}` : g.callsAll ? '(chọn lỗ)' : '(cú thẳng khỏi chỉ)';
   // The panel with the buttons is usually closed: the call has to show on the scoreboard as well.
-  const tap = state.view === 'player' ? 'đứng dậy, chạm' : 'chạm';
-  $('callLine').textContent = pocket != null && ball != null
-    ? `Gọi: bi ${ball} → ${pocketName(pocket)}`
+  const tap = state.view === 'player' && state.stance === 'down' ? 'đứng dậy rồi chạm' : 'chạm';
+  $('callLine').textContent = safe
+    ? 'Xin chạy đạn: bi vào vẫn nhường lượt.'
     : pocket != null
-      ? `Lỗ ${pocketName(pocket)}, chưa gọi bi: ${tap} vào bi.`
-      : ball != null
-        ? `Gọi bi ${ball}, chưa gọi lỗ: ${tap} vào lỗ.`
-        : `Chưa gọi: ${tap} vào bi rồi chạm vào lỗ.`;
-  if (pocket != null) {
+      ? `Chỉ lỗ: ${ball == null ? 'bi chạm đầu tiên' : `bi ${ball}`} → ${pocketName(pocket)}`
+      : g.callsAll
+        ? `Bi ${ball}, chưa chỉ lỗ: ${tap} vào lỗ.`
+        : `Cú thẳng khỏi chỉ lỗ. Cân băng, đôn bi: ${tap} lỗ.`;
+  if (pocket != null && !safe) {
     const p = POCKETS[pocket];
     callRing.position.set(p.x, 0.006, -p.y);
     callRing.visible = state.phase === 'aim';
   } else callRing.visible = false;
 }
 
-/** Balls to call, offered where no prediction can tell which one is meant and the view has no ball to tap. */
+/** Balls to call for a combination, once the pocket is called: where no prediction tells which one is meant. */
 let callBallsShown = '';
 function renderCallBalls(g, called) {
   const el = $('callBalls');
   const legal = g.legalFirst();
-  const ids = state.lines !== 'off' || onlyCall(g) != null ? [] : state.balls.filter((b) => b.active && b.id !== 0 && (g.kind !== 8 || legal.includes(b.id))).map((b) => b.id);
+  const ids = state.lines !== 'off' || onlyCall(g) != null || (state.callPocket == null && !g.callsAll) ? [] : state.balls.filter((b) => b.active && b.id !== 0 && (g.kind !== 8 || legal.includes(b.id))).map((b) => b.id);
   el.hidden = ids.length === 0;
   if (`${ids}` !== callBallsShown) {
     callBallsShown = `${ids}`;
-    el.innerHTML = ids.map((id) => `<button data-ball="${id}" aria-label="Gọi bi ${id}">${dot(id)}</button>`).join('');
+    el.innerHTML = ids.map((id) => `<button data-ball="${id}" aria-label="Chỉ bi ${id}">${dot(id)}</button>`).join('');
   }
   for (const b of el.children) b.setAttribute('aria-pressed', Number(b.dataset.ball) === called); // in place, so the focus stays
 }
@@ -1373,7 +1380,21 @@ function calledBall(g) {
     return info?.pocketOf?.[info.object?.id] != null ? info.object.id : drops ?? info?.object?.id;
   }
   if (state.balls[state.callBall]?.active) return state.callBall;
-  return g.kind === 8 ? undefined : g.legalFirst()[0]; // any ball of the group may be meant, so it has to be said
+  return g.kind === 8 ? undefined : g.legalFirst()[0]; // any ball of the group may be meant: the one that is hit first, then
+}
+
+/** The player has called a safety, which 8-ball allows. */
+const saysSafe = (g) => !!g.mayPlaySafe?.() && !g.solo && $('safe').checked;
+
+let calledAt = -1e4;
+/** Call a pocket; the same one again takes the call back. */
+function callPocket(idx) {
+  const off = state.callPocket === idx;
+  calledAt = performance.now();
+  state.callPocket = off ? null : idx;
+  if (off) state.callBall = null;
+  updateCallUI();
+  return !off;
 }
 
 /** Pocket the prediction sends `ball` to. Without assistance the player has to say it. */
@@ -1702,7 +1723,7 @@ el.addEventListener('pointerdown', (e) => {
     if (cheekTarget()) { drag = { kind: 'cheek' }; cheekAt(p); return; }
   }
   if (player) drag = { kind: 'turn', walking: state.stance === 'walking', x: e.clientX, y: e.clientY, moved: 0 };
-  else if (p && !callAt(p)) { drag = { kind: 'aim' }; aimAt(p); }
+  else if (p && !callAt(p)) { drag = { kind: 'aim', x: e.clientX, y: e.clientY, was: state.shot.angle }; aimAt(p); }
 });
 
 const fingersApart = () => { const [p, q] = pointers.values(); return Math.max(20, Math.hypot(p.x - q.x, p.y - q.y)); };
@@ -1746,12 +1767,16 @@ const endPointer = (e) => {
   if (drag?.kind === 'key') return; // the key holds the cue, not the button
   if (state.phase === 'grip' && drag?.pointer === e.pointerId) cancelGrip();
   if (drag?.kind === 'turn' && drag.moved < TAP && e.type === 'pointerup') tapTable(tablePoint(e));
+  if (drag?.kind === 'aim' && e.type === 'pointerup' && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < TAP) {
+    const p = tablePoint(e);
+    if (p && callBallAt(p)) setAngle(drag.was);
+  }
   if (drag?.kind === 'ball' && e.pointerId !== drag.pointer) return;
   endDrag();
 };
 el.addEventListener('pointerup', endPointer);
 el.addEventListener('pointercancel', endPointer);
-el.addEventListener('dblclick', () => { if (state.view === 'player' && state.stance === 'standing') changeStance('down'); });
+el.addEventListener('dblclick', () => { if (performance.now() - calledAt < 600) return; /* two taps for a call, not one double one */ if (state.view === 'player' && state.stance === 'standing') changeStance('down'); });
 el.addEventListener('wheel', (e) => {
   if (state.view !== 'player') return; // elsewhere the wheel zooms
   e.preventDefault();
@@ -1770,24 +1795,36 @@ const DECIDE = 8; // px before a drag on the cue is taken for aiming (sideways) 
 const STROKE_KEY = 'KeyF';
 let stroke = null;
 
-/** Call the pocket or the ball at `p`. @returns true when it was a pocket: nobody aims at one by pressing on it */
+/** Call the pocket at `p`. @returns true when there is one: nobody aims at a pocket by pressing on it */
 function callAt(p) {
-  const g = state.game;
-  if (!g?.needsCall()) return false;
+  if (!state.game?.needsCall()) return false;
   const idx = POCKETS.findIndex((q) => Math.hypot(q.x - p.x, q.y - p.y) < 0.14);
-  if (idx >= 0) { state.callPocket = idx; updateCallUI(); toast(`Gọi lỗ ${pocketName(idx)}`); return true; }
+  if (idx < 0) return false;
+  const more = state.lines === 'off' && onlyCall(state.game) == null ? ' Đôn bi thì chạm thêm bi sẽ vào.' : '';
+  toast(callPocket(idx) ? `Chỉ lỗ ${pocketName(idx)}.${more} Chạm lại lỗ để bỏ.` : 'Đã bỏ chỉ lỗ', more ? 3800 : 2200);
+  return true;
+}
+
+/**
+ * With a pocket called, a tap on a ball says that this one goes in (a combination). The aim stays where it is.
+ * Where every shot is called the ball may come first: it is then aimed at as well.
+ * @returns whether the tap was for the call alone
+ */
+function callBallAt(p) {
+  const g = state.game;
+  if (!g?.needsCall() || (state.callPocket == null && !g.callsAll) || state.lines !== 'off' || onlyCall(g) != null) return false;
   const b = nearestBall(p, R * 2.5, false);
-  if (b && b.id !== state.callBall && state.lines === 'off' && (onlyCall(g) ?? b.id) === b.id) {
-    state.callBall = b.id;
-    updateCallUI();
-    toast(`Gọi bi ${b.id}`);
-  }
-  return false;
+  if (!b) return false;
+  state.callBall = b.id;
+  calledAt = performance.now();
+  updateCallUI();
+  toast(state.callPocket == null ? `Chỉ bi ${b.id}` : `Chỉ bi ${b.id} vào lỗ ${pocketName(state.callPocket)}`, 2200);
+  return state.callPocket != null;
 }
 
 /** Standing: a tap on a ball turns the player towards it, a tap on a pocket calls it. */
 function tapTable(p) {
-  if (!p || state.phase !== 'aim' || callAt(p)) return;
+  if (!p || state.phase !== 'aim' || callAt(p) || callBallAt(p)) return;
   const b = nearestBall(p, R * 2.5, false);
   if (!b) return;
   aimAt(b);
@@ -1813,6 +1850,7 @@ function changeStance(stance, instant = false) {
   }
   applyCueGhost();
   syncPlayBar();
+  updateCallUI(); // what it says to tap depends on it
 }
 
 /** The eye back to where a player has it, in the player's view as in the aiming view. */
@@ -1998,10 +2036,10 @@ const dropFocus = (e) => { if (e.detail > 0) document.activeElement?.blur(); };
 $('pocketBtns').addEventListener('click', (e) => {
   const p = e.target.closest('button')?.dataset.pocket;
   if (p === undefined) return;
-  state.callPocket = Number(p);
-  updateCallUI();
+  callPocket(Number(p));
   dropFocus(e);
 });
+$('safe').addEventListener('change', updateCallUI);
 $('callBalls').addEventListener('click', (e) => {
   const id = e.target.closest('button')?.dataset.ball;
   if (id === undefined) return;
@@ -2556,13 +2594,13 @@ function rivalAddress(angle) {
 
 /** One line about what is going on, where the player's own controls are at other times. */
 function tellTurn(text) { $('rivalSays').textContent = text; }
-function planText({ type, call, pushOut, first }) {
+function planText({ type, call, pushOut, safe, first }) {
   const { game: g } = state;
   if (pushOut) return 'Máy chơi push-out';
   if (type === 'break') return 'Máy phá bi';
-  if (call && g.needsCall()) return `${type === 'safe' ? 'Máy thủ, gọi' : 'Máy gọi'} bi ${call.ball} → ${pocketName(call.pocket)}`;
+  if (call && g.needsCall()) return `Máy ${type === 'bank' ? 'cân băng' : 'đôn bi'}, chỉ bi ${call.ball} → ${pocketName(call.pocket)}`;
   if (type === 'hit') return `Máy chỉ tìm cách chạm bi ${first}`;
-  if (g.kind === 8 && g.needsCall()) return 'Máy đánh thủ';
+  if (safe) return 'Máy xin chạy đạn';
   return type === 'safe' ? `Máy đánh thủ vào bi ${first}` : type === 'kick' ? `Máy đánh băng tìm bi ${first}` : `Máy ngắm bi ${first}`;
 }
 
@@ -2622,7 +2660,7 @@ function runTurn(dt) {
     if (w.t < all) return;
     const speed = plan.shot.speed;
     w.error = plan.error;
-    state.shotCtx = { call: plan.call, pushOut: plan.pushOut };
+    state.shotCtx = { call: plan.call, pushOut: plan.pushOut, safe: plan.safe };
     state.phase = 'swing';
     state.swing = { t: 0, line: body.timeline(speed), speed, power: powerFromSpeed(speed / gearFactor(state.cue, gear(), tipOffset()), false, plan.type === 'break', body.elevation) };
   }
@@ -2700,6 +2738,9 @@ function drawFigure(dt) {
 const figureMoves = () => !!state.rivalHere && (figure.down > 0 || !!state.leaving);
 
 // ---------- Shot lifecycle ----------
+/** Would anyone at the table see which ball is meant for which pocket? A hand's stroke has no power yet: hard enough to get there. */
+const aimedStraight = () => looksPlain(predict(state.balls, shotNow(powerToSpeed(Math.max(50, state.shot.power))), 2.5).sim.events, state.balls);
+
 /** What the rules need to know about the shot, or null (with a word to the player) when it may not be played yet. */
 function shotContext() {
   const g = state.game;
@@ -2708,21 +2749,22 @@ function shotContext() {
   if ((g ? g.ballInHand : state.practice.zone) && !inZone(cueZone(), c.x, c.y, g ? undefined : ON_LINE)) { toast(`Bi cái phải nằm ${PLACE_TEXT[cueZone()]}`); return null; }
 
   const pushOut = !!(g && $('pushOut').checked && g.canPushOut());
+  const safe = !!g?.needsCall() && saysSafe(g);
   let call = null;
   if (g?.needsCall() && !pushOut) {
     const ball = calledBall(g);
     const pocket = state.callPocket ?? (ball != null ? expectedPocket(ball) : undefined);
-    if (ball != null && pocket != null) call = { ball, pocket };
-    else if (g.mayPlaySafe?.()) {
-      // With the prediction on, no pocket means nothing is going to drop. Without it the player may just have forgotten.
-      if ((state.lines === 'off' || ball === 8) && !state.safeWarned) {
-        state.safeWarned = true;
-        toast(ball === 8 ? 'Chưa gọi lỗ: bi 8 vào là thua. Đánh lại lần nữa để thủ.' : 'Chưa gọi bi và lỗ: bi vào cũng mất lượt. Đánh lại lần nữa để thủ.');
-        return null;
-      }
-    } else { toast(state.view === 'player' ? 'Đứng dậy và chạm vào lỗ muốn gọi trước khi đánh' : 'Chạm vào lỗ muốn gọi trước khi đánh'); return null; }
+    if (safe) call = null;
+    else if (pocket != null && (ball != null || !g.callsAll)) call = { ball: ball ?? null, pocket };
+    else if (g.callsAll) { toast(state.view === 'player' ? 'Đứng dậy và chạm vào lỗ muốn chỉ trước khi đánh' : 'Chạm vào lỗ muốn chỉ trước khi đánh'); return null; }
+    else if (!(g.mustCall() === 8 ? state.safeWarned : state.callTold) && !aimedStraight()) {
+      // Not a straight shot. Said once a match, so that a safety is not held up every time; on the 8 every turn, as it costs the rack.
+      state.safeWarned = state.callTold = true;
+      toast(`${g.mustCall() === 8 ? 'Cân băng hay đôn mà chưa chỉ lỗ thì bi 8 vào là thua.' : 'Cân băng hay đôn bi thì chỉ lỗ trước, không thì bi vào không tính.'} Chỉ chạy đạn thì đánh lại lần nữa.`, 5200);
+      return null;
+    }
   }
-  return { call, pushOut };
+  return { call, pushOut, safe };
 }
 
 const AIM_KEYS = ['tipSet', 'raise', 'elev', 'chalk', 'cue', 'breakPower', 'callPocket', 'callBall', 'safeWarned'];
@@ -2731,7 +2773,7 @@ function saveUndo() {
   state.undo = {
     ...Object.fromEntries(AIM_KEYS.map((k) => [k, state[k]])),
     balls: cloneBalls(state.balls), drops: drops.save(), shot: { ...state.shot }, tipHome: state.tipHome,
-    stance: state.stance === 'walking' ? 'standing' : state.stance, pushOut: $('pushOut').checked, game: state.game?.save(),
+    stance: state.stance === 'walking' ? 'standing' : state.stance, pushOut: $('pushOut').checked, safe: $('safe').checked, game: state.game?.save(),
   };
 }
 
@@ -2883,6 +2925,7 @@ async function retakeShot() {
   state.tipHome = u.tipHome;
   state.undo = null;
   $('pushOut').checked = u.pushOut;
+  $('safe').checked = u.safe;
   if (g) {
     g.restore(u.game);
     if ('retaken' in g) g.retaken = true;
@@ -2962,7 +3005,7 @@ async function finishShot() {
   state.callPocket = null;
   state.callBall = null;
   state.safeWarned = false;
-  $('pushOut').checked = false;
+  $('pushOut').checked = $('safe').checked = false;
   syncMeshes();
   if (g.rackOver || g.winner !== null) $('toast').classList.remove('show'); // it talks about a rack that is over
   else toast(res.message);
@@ -3005,7 +3048,7 @@ async function finishShot() {
     g.resolveHandBack(await decide('takeTable', 'Chưa đủ luật ba bi', `${g.message}`, 'Tôi đánh', 'Trả lượt cho người phá'));
     toast(g.message);
   } else if (res.wrongPocket) {
-    g.resolvePushout(await decide('takeShot', 'Vào không đúng như đã gọi', `${g.players[g.current].name}: đánh từ thế bi hiện tại hay trả lượt?`, 'Tôi đánh', 'Trả lượt cho đối thủ'));
+    g.resolvePushout(await decide('takeShot', 'Bi vào không tính', `${res.why}${g.players[g.current].name}: đánh từ thế bi hiện tại hay trả lượt?`, 'Tôi đánh', 'Trả lượt cho đối thủ'));
   } else if (res.pushOutDone) {
     const take = await decide('takeShot', 'Push-out', `${g.players[g.current].name}: chơi từ thế bi hiện tại hay trả lượt?`, 'Tôi đánh', 'Trả lượt cho đối thủ');
     g.resolvePushout(take);
