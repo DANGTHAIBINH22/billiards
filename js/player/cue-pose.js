@@ -199,8 +199,8 @@ export function raiseStep(asked, lies, sign, least, flattest = 0) {
 }
 
 /**
- * Bridge and cue moved `mm` up (+) or down (-) together, parallel to where they were. That is the same thing as meeting
- * the ball so much higher or lower: whole millimetres from its centre, no further out than the tip can go without slipping.
+ * The tip moved `mm` up (+) or down (-) on the ball: whole millimetres from its centre, no further out than it can go
+ * without slipping.
  * @returns { b, end } the new contact in units of R, and +1 / -1 when it cannot go on that way
  */
 export function shiftTip(b, mm, a = 0, limit = TIP_LIMIT) {

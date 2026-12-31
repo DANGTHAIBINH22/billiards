@@ -29,6 +29,8 @@ Người chơi yêu cầu kiểm tra phần điều chỉnh cầu tay cao thấp
 Điểm chạm tự chọn: `naturalTip` nhận thêm độ dốc người chơi muốn. Cơ càng dốc thì chạm được càng thấp, tới giữa bi. Người chơi đã tự chọn điểm chạm thì game không đổi.
 
 ## 3. Nút nâng hạ cầu tay
+> **Đã thay bằng [T-021](T-021_2026-12-31_cau-tay-giu-dau-co.md) (2026-12-31):** nâng hạ cầu tay không còn dời cả cây cơ song song nữa, mà giữ yên đầu cơ và đổi độ dốc. Phần dưới, AC6 và AC7 chỉ còn là lịch sử.
+
 Người chơi nói rõ thêm: "cầu tay cao thấp" là khoảng cách từ điểm tựa cơ trên tay tới mặt bàn. Nâng hay hạ điểm này thì cả cơ lên xuống song song, không đổi độ dốc. Q/E là độ dốc cơ, vẫn để riêng.
 
 - **Cách chỉnh:** phím ↑ ↓ (mỗi lần 1 mm, trước đây trùng với W S), thanh "Cầu tay cao, thấp" trong bảng điều khiển, hoặc nút "Cầu tay" cạnh thanh chơi (điện thoại). Số hiện là khoảng từ mặt dưới thân cơ tới nỉ.

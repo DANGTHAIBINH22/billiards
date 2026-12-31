@@ -122,6 +122,7 @@
   <link rel="modulepreload" href="/js/rules.js">
   <link rel="modulepreload" href="/js/scenario.js">
   <link rel="modulepreload" href="/js/player/cue-pose.js">
+  <link rel="modulepreload" href="/js/player/lift.js">
   <link rel="modulepreload" href="/js/lesson.js">
   <link rel="modulepreload" href="/js/film.js">
   <link rel="modulepreload" href="/js/safety.js">
@@ -427,7 +428,7 @@
         <button data-tip="0.4,0">Phải</button>
       </div>
       <label for="lift">Cầu tay <output id="liftOut"></output></label>
-      <input id="lift" type="range" min="-14" max="14" step="1" title="Phím mũi tên lên và xuống">
+      <input id="lift" type="range" min="20" max="110" step="1" title="Phím mũi tên lên và xuống">
     </div>
   </section>
 
@@ -447,7 +448,7 @@
     <button id="liftToggle" aria-expanded="false" aria-controls="liftMini" title="Phím mũi tên lên và xuống">Cầu tay <output id="liftMiniOut"></output></button>
     <button id="eyeToggle" aria-expanded="false" aria-controls="eyeMini" title="Shift với phím mũi tên lên và xuống">Mắt <output id="eyeMiniOut"></output></button>
     <button id="eyeReset" title="Phím 0" hidden>Mắt<br>chuẩn</button>
-    <input id="liftMini" type="range" min="-14" max="14" step="1" aria-label="Cầu tay cao hay thấp, cơ giữ nguyên độ dốc" hidden>
+    <input id="liftMini" type="range" min="20" max="110" step="1" aria-label="Cầu tay cao hay thấp (mm), đầu cơ giữ nguyên chỗ" hidden>
     <input id="raiseMini" type="range" min="2" max="85" step="1" aria-label="Độ dựng cơ: dưới cùng là tự động" hidden>
     <input id="eyeMini" type="range" min="0" max="1" step="0.01" aria-label="Mắt cao hay thấp: dưới cùng là cúi sát cơ" hidden>
   </div>

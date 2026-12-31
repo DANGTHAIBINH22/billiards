@@ -20,7 +20,7 @@ const TOP_SPEED_JUMP = 5.5;
 const TOP_SPEED_BREAK = 10.5; // a firm break; ordinary shots keep their finer scale
 const TOP_SPEED_MASSE = 5.5; // 12 mph, the fastest case in Alciatore's TP A.19: there is no room for a long stroke
 const STEEP = [35 / DEG, 60 / DEG]; // the top speed falls to that between these slopes
-export const RAISE = { min: 3, max: 85 }; // degrees the playing cue can be raised to by hand
+export const RAISE = { flat: 2, min: 3, max: 85 }; // degrees the playing cue can be raised to by hand; `flat`: it never lies flatter; `min`: first step of Q and E
 
 /**
  * Cue-ball launch speed (m/s) for a power setting of 1-100. `breakPower` stretches the scale for a break shot, a cue
@@ -62,7 +62,7 @@ function normalizeShot(raw) {
   if (s.breakPower === true && shot.elev === 0) shot.breakPower = true;
   // `elev` has always meant the jump cue; a playing cue raised by hand has its own field.
   const raise = num(s.raise, 0);
-  if (raise > 0 && shot.elev === 0) shot.raise = Math.round(clamp(raise, RAISE.min, RAISE.max));
+  if (raise > 0 && shot.elev === 0) shot.raise = round(clamp(raise, RAISE.flat, RAISE.max), 1);
   return shot;
 }
 

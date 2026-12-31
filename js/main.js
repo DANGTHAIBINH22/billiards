@@ -10,7 +10,8 @@ import { ribbon, flightLine, arcPoints, disposeGroup } from './draw.js';
 import { buildRack, spotPosition, spotOnRequest, breakZone, inZone, nearestFree, rackKindOf, BREAK_BOX_Y, BREAK_SPOT, HEAD_STRING_X, HEAD_SPOT, RACK_KINDS } from './racks.js';
 import { createGame, frozenToRail, groupOf, KINDS, readShot, rotationBall, struckTwice, touchingCue, watchShot } from './rules.js';
 import { TIP_LIMIT, TIP_MAX, LESSON_ID, RAISE, validateScenario, decodeScenario, encodeScenario, scenarioFromState, shotToState } from './scenario.js';
-import { raiseStep, shiftTip } from './player/cue-pose.js';
+import { naturalTip, raiseStep } from './player/cue-pose.js';
+import { moveBridge, moveBridgeTo } from './player/lift.js';
 import { POCKET_NAMES, evaluateGoal } from './lesson.js';
 import { canOpenLesson, canUseFeature } from './site/access.js';
 import { browserStorage, markPassed } from './site/progress.js';
@@ -89,7 +90,7 @@ const state = {
   simT: 0,
   shotCtx: null,
   breakOffered: false,
-  level: null, // { slope, angle, x, y }: slope the cue keeps while the bridge goes up and down, see liftBridge
+  tipHome: null, // { b, free, at, ... }: where the tip belongs while a low bridge has taken it down to `at`, see liftBridge
   raise: 0, // rad: how steeply the player holds the playing cue for a masse; 0 = as flat as the table lets it lie
   cue: 'play', // the cue in hand, one of CUES in gear.js
   chalk: 1, // left on its tip, 0-1
@@ -496,7 +497,8 @@ function setPreset(name, seed = (Math.random() * 1e9) | 0) {
   leaveScenario();
   state.practice = { preset: name, seed, zone: null };
   state.raise = 0;
-  state.level = null;
+  letTipGo(true);
+  state.tipHome = null;
   state.tipSet = false;
   newBalls();
   if (name.startsWith('rack')) {
@@ -589,7 +591,7 @@ function dealRack() {
   state.tipSet = false;
   state.cue = 'play';
   state.raise = 0;
-  state.level = null;
+  state.tipHome = null;
   state.callPocket = null;
   state.callBall = null;
   state.safeWarned = false;
@@ -635,7 +637,7 @@ function loadShot(s) {
   if (st.elev) state.elev = st.elev;
   state.breakPower = st.breakPower;
   state.raise = st.raise;
-  state.level = null;
+  state.tipHome = null;
 }
 
 function applyScenario(sc, { keepView = false } = {}) {
@@ -1114,7 +1116,7 @@ function syncRaise() {
   $('raiseBox').hidden = state.jump;
   $('powerMiniOut').textContent = `${state.shot.power}% · ${powerToSpeed(state.shot.power).toFixed(1).replace('.', ',')} m/s`; // less of it with a steep cue
 }
-const LEVEL_FOR = 10 / DEG; // rad the aim may turn before it counts as another shot
+const OTHER_AIM = 10 / DEG; // rad the aim may turn before it counts as another shot
 let unfolded = null; // which slider beside the play bar is unfolded: 'lift' | 'raise' | 'eye' | null
 $('poseToggle').addEventListener('click', () => { document.body.classList.toggle('pose-open'); syncPlayBar(); });
 for (const id of ['lift', 'raise', 'eye']) $(`${id}Toggle`).addEventListener('click', () => { unfolded = unfolded === id ? null : id; syncPlayBar(); });
@@ -1123,31 +1125,56 @@ for (const id of ['lift', 'raise', 'eye']) $(`${id}Toggle`).addEventListener('cl
 function setRaise(deg) {
   if (shotLocked() || state.jump) return;
   state.raise = deg < RAISE.min ? 0 : Math.min(deg, RAISE.max) / DEG;
-  state.level = null;
+  if (!state.raise) letTipGo(true); else if (tipHome()?.b !== state.shot.b) state.tipHome = null; // no longer low: the tip stays where it is now
   syncUI();
   state.dirty = true;
 }
 
-/** The slope to keep, for as long as the player is still on the same shot. */
-function heldLevel() {
-  const { level: l, balls: [c] } = state;
-  if (!l || l.x !== c.x || l.y !== c.y || Math.abs(Math.atan2(Math.sin(l.angle - state.shot.angle), Math.cos(l.angle - state.shot.angle))) > LEVEL_FOR) return 0;
-  return l.slope;
+/** The bridge hand up or down, the tip staying where it is on the ball: by `steps` of a millimetre, or to a height (mm). */
+function liftBridge(steps, height) {
+  if (shotLocked() || !state.balls[0].active) return;
+  const input = playerInput();
+  const { a, b } = freeTip() ? naturalContact(input) : state.shot;
+  const least = Number($('elev').min) / DEG;
+  const table = {
+    lie: (tipB, raise) => body.lie({ ...input, shot: { ...state.shot, a } }, tipB, raise),
+    a, ...(state.jump ? { low: least, top: Number($('elev').max) / DEG } : { top: RAISE.max / DEG }),
+  };
+  const now = { b, raise: state.jump ? state.elev : state.raise, free: freeTip(), home: tipHome() };
+  const next = height === undefined ? moveBridge(now, steps, table) : moveBridgeTo(now, height / 1000, table);
+  if (next.end) toast(liftEnd(next.end), 1800);
+  else if (next.b < b && (now.home?.b ?? b) === b) toast('Cơ đã nằm thấp hết mức: hạ nữa thì đầu cơ hạ theo', 2600);
+  state.shot.b = next.free ? 0 : next.b;
+  state.tipSet = !next.free;
+  state.tipHome = next.home && { ...next.home, at: next.b, x: state.balls[0].x, y: state.balls[0].y, angle: state.shot.angle };
+  if (state.jump) state.elev = next.raise; else state.raise = next.raise;
+  body.regrip();
+  body.setUp(playerInput()); // the slider under the finger must read the new height at once, not at the next frame
+  syncUI();
+  state.dirty = true;
 }
-/** Bridge and cue up (+) or down (-) by so many millimetres, the cue staying parallel to where it was. */
-function liftBridge(mm) {
-  if (shotLocked()) return;
-  const { a, b } = shownTip();
-  const next = shiftTip(b, mm, a);
-  if (next.end) toast(next.end > 0 ? 'Cầu tay cao hơn nữa thì trượt cơ' : 'Cầu tay thấp hơn nữa thì trượt cơ', 1800);
-  if (!state.raise && !state.jump && !heldLevel()) state.level = { slope: body.elevation, angle: state.shot.angle, x: state.balls[0].x, y: state.balls[0].y };
-  setTip(a, next.b);
+/** Where the tip goes back to when the bridge comes up again. Moved by hand since, or the cue raised, it stays where it is. */
+const tipHome = () => (state.tipHome?.at === state.shot.b ? state.tipHome : null);
+/** A tip held where the game had put it, for a rail or a ball, means nothing in another place: it is the game's again. */
+function letTipGo(anyway) {
+  const h = tipHome();
+  const c = state.balls[0];
+  if (!h?.free || h.b === 0) return;
+  if (!anyway && h.x === c.x && h.y === c.y && Math.abs(Math.atan2(Math.sin(h.angle - state.shot.angle), Math.cos(h.angle - state.shot.angle))) < OTHER_AIM) return;
+  state.shot.b = 0;
+  state.tipSet = false;
+  state.tipHome = null;
+}
+const naturalContact = (input) => ({ a: 0, b: state.jump ? 0 : naturalTip(state.balls[0], state.shot.angle, { balls: state.balls, raise: input.raise }) });
+function liftEnd(end) {
+  if (end === 'slip') return 'Hạ nữa thì đầu cơ trượt khỏi bi';
+  if (end === 'high') return `Cầu tay đã cao hết mức. Muốn cơ dốc nữa thì chỉnh "${state.jump ? 'Độ nâng gậy' : 'Dựng cơ'}"`;
+  return `Cầu tay đã thấp hết mức${settings.bridge === 'closed' && !state.jump ? '. Cầu hở hạ được thấp hơn' : ''}`;
 }
 function syncLift() {
-  const { b } = shownTip();
   const high = body.bridgeHeight;
   const text = high === null ? '' : `${(high * 100).toFixed(1).replace('.', ',')} cm`;
-  for (const id of ['lift', 'liftMini']) $(id).value = Math.round(b * R * 1000);
+  for (const id of ['lift', 'liftMini']) if (high !== null) $(id).value = Math.round(high * 1000);
   for (const id of ['liftOut', 'liftMiniOut']) $(id).textContent = text;
 }
 
@@ -1930,7 +1957,7 @@ $('cueKind').addEventListener('click', (e) => {
 });
 for (const id of ['chalk', 'chalkMini']) $(id).addEventListener('click', chalkUp);
 for (const id of ['raise', 'raiseMini']) $(id).addEventListener('input', (e) => setRaise(Number(e.target.value)));
-for (const id of ['lift', 'liftMini']) $(id).addEventListener('input', (e) => liftBridge(Number(e.target.value) - Math.round(shownTip().b * R * 1000)));
+for (const id of ['lift', 'liftMini']) $(id).addEventListener('input', (e) => liftBridge(0, Number(e.target.value)));
 /** A break is played with the break cue, unless the player then picks another one. */
 const setBreakPower = (on) => {
   if (!shotLocked()) {
@@ -2089,9 +2116,10 @@ function syncPlayBar() {
   $('poseToggle').hidden = !on || walking;
   $('poseToggle').setAttribute('aria-expanded', String(document.body.classList.contains('pose-open')));
   $('raiseToggle').hidden = state.jump; // the jump cue has its own slider
-  $('eyeToggle').hidden = !down || body.crouchLimit(settings.reach) >= 1;
+  $('eyeToggle').hidden = !down;
+  $('eyeToggle').disabled = body.crouchLimit(settings.reach) >= 1; // not hidden: the sliders beside it would move under the finger
   syncEyeReset();
-  const open = unfolded && $(`${unfolded}Toggle`).hidden ? null : unfolded;
+  const open = unfolded && ($(`${unfolded}Toggle`).hidden || $(`${unfolded}Toggle`).disabled) ? null : unfolded;
   for (const id of ['lift', 'raise', 'eye']) {
     $(`${id}Mini`).hidden = open !== id;
     $(`${id}Toggle`).setAttribute('aria-expanded', String(open === id));
@@ -2212,7 +2240,7 @@ function changeSetting(key, value) {
   syncSettings();
   syncUI();
   if (key === 'crouch' || key === 'reach') { // only the eye moves
-    if ($('eyeToggle').hidden !== (state.stance !== 'down' || body.crouchLimit(settings.reach) >= 1)) syncPlayBar();
+    if ($('eyeToggle').disabled !== body.crouchLimit(settings.reach) >= 1) syncPlayBar();
     return;
   }
   syncPlayBar();
@@ -2465,7 +2493,7 @@ async function decide(question, title, text, a, b) {
   return yes;
 }
 
-const TURN_KEYS = ['tipSet', 'raise', 'elev', 'chalk', 'cue', 'breakPower', 'level'];
+const TURN_KEYS = ['tipSet', 'raise', 'elev', 'chalk', 'cue', 'breakPower', 'tipHome'];
 /** Whoever is up plays: the computer walks to the table by itself. */
 function takeTurns() {
   if (!rivalToPlay()) return;
@@ -2487,7 +2515,7 @@ async function startTurn() {
   };
   state.turn = turn;
   state.phase = 'rival';
-  Object.assign(state, { tipSet: true, raise: 0, chalk: 1, breakPower: false, level: null });
+  Object.assign(state, { tipSet: true, raise: 0, chalk: 1, breakPower: false, tipHome: null });
   endDrag();
   clearAids();
   applyCueGhost();
@@ -2523,7 +2551,7 @@ function takeSeat(player, balls) {
 /** Lay the computer's cue on a line. */
 function rivalAddress(angle) {
   state.shot.angle = angle;
-  body.setUp({ ...playerInput(), settings: { ...settings, ...RIVAL_BODY }, level: 0, freeTip: false });
+  body.setUp({ ...playerInput(), settings: { ...settings, ...RIVAL_BODY }, freeTip: false });
 }
 
 /** One line about what is going on, where the player's own controls are at other times. */
@@ -2702,7 +2730,7 @@ const AIM_KEYS = ['tipSet', 'raise', 'elev', 'chalk', 'cue', 'breakPower', 'call
 function saveUndo() {
   state.undo = {
     ...Object.fromEntries(AIM_KEYS.map((k) => [k, state[k]])),
-    balls: cloneBalls(state.balls), drops: drops.save(), shot: { ...state.shot }, level: state.level && { ...state.level },
+    balls: cloneBalls(state.balls), drops: drops.save(), shot: { ...state.shot }, tipHome: state.tipHome,
     stance: state.stance === 'walking' ? 'standing' : state.stance, pushOut: $('pushOut').checked, game: state.game?.save(),
   };
 }
@@ -2852,7 +2880,7 @@ async function retakeShot() {
   drops.restore(u.drops);
   state.shot = { ...u.shot };
   for (const k of AIM_KEYS) state[k] = u[k];
-  state.level = u.level;
+  state.tipHome = u.tipHome;
   state.undo = null;
   $('pushOut').checked = u.pushOut;
   if (g) {
@@ -2989,13 +3017,13 @@ async function finishShot() {
 function resumeAim() {
   state.phase = 'aim';
   applyClothSpeed();
-  if (rivalToPlay()) { state.tipSet = false; state.level = null; state.raise = 0; takeTurns(); return; }
+  if (rivalToPlay()) { state.tipSet = false; state.tipHome = null; state.raise = 0; takeTurns(); return; }
   rivalStandsBack();
   state.watching = false;
   if (state.view === 'cheek' && camera.fov !== 20) { camera.fov = 20; camera.updateProjectionMatrix(); applyCueGhost(); }
   state.resumed = performance.now();
   if (!state.lesson) state.tipSet = false; // chosen for the shot that was just played
-  state.level = null;
+  letTipGo(true);
   if (state.game) state.raise = 0; // practising a masse means playing it again and again
   if (state.stance === 'walking' && state.view === 'player') {
     const next = facing(state.balls, state.game?.legalFirst());
@@ -3321,7 +3349,7 @@ const FILM_LEAD = 1.5; // s of aim and stroke before the hit
 const FILM_RATES = [1, 0.5, 0.25];
 let filmTop = true; // from above the ways of both balls are plain; the player's choice stays for the next film
 let filmRate = 0;
-const AIM_STATE = ['shot', 'cue', 'elev', 'breakPower', 'raise', 'level', 'tipSet'];
+const AIM_STATE = ['shot', 'cue', 'elev', 'breakPower', 'raise', 'tipHome', 'tipSet'];
 
 function openFilm() {
   const sc = state.scenario;
@@ -3580,14 +3608,11 @@ function hearBalls(events, balls, simTime, rate) {
 }
 
 // ---------- Main loop ----------
-const playerInput = () => ({ balls: state.balls, shot: state.shot, kind: state.cue, jumpElev: state.elev, raise: state.raise, level: heldLevel(), freeTip: freeTip(), settings });
+const playerInput = () => ({ balls: state.balls, shot: state.shot, kind: state.cue, jumpElev: state.elev, raise: state.raise, freeTip: freeTip(), settings });
 
 function refreshAim() {
+  letTipGo();
   body.setUp(playerInput());
-  if (heldLevel() && !state.level.told && body.elevation - state.level.slope > 0.8 / DEG) { // hand or rail are in the way of going down level
-    state.level.told = true;
-    toast(settings.bridge === 'closed' ? 'Tay đã sát nỉ, hạ nữa thì cơ dốc lên. Cầu hở (phím B) hạ được thấp hơn' : 'Hạ nữa thì cơ phải dốc lên một chút để không chạm tay hoặc băng', 2600);
-  }
   // At "Thật" nothing of the prediction is shown or told, so it is not worked out either
   state.pending = state.lines === 'off' ? null : predict(state.balls, shotNow(powerToSpeed(state.shot.power)), state.horizon);
   syncRaise();

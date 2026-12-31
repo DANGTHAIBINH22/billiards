@@ -2,7 +2,7 @@
 // lies here: its slope and tip contact go to the physics (ADR-0004), everything else is only a picture.
 import * as THREE from 'three';
 import { R } from '../physics.js';
-import { chooseBridge, glide, restHeight } from '../hand/bridge.js';
+import { chooseBridge, glide, restHeight, shaftHeight } from '../hand/bridge.js';
 import { cueElevation, followRoom, followThrough, naturalTip, pullFor, strokeTimeline } from './cue-pose.js';
 import { createRoam } from './roam.js';
 import { WALK_IN, STANCE_FOV, STEP, REACH, besideCue, carriesCue, crouchLimit, headAt, nearLimit, eyeFor, verticalFov, blendStance } from './stance.js';
@@ -55,10 +55,9 @@ export function createBody({ camera, cues }) {
   /**
    * Take position for the current table and shot. Call whenever either changes, never after the strike.
    * `raise`: slope (rad) the player wants for the playing cue, 0 = as flat as it goes.
-   * `level`: slope (rad) the cue keeps while the bridge is moved up and down, unless hand or rail need more.
    * `freeTip`: the player has not said where to hit the ball, so it is hit where the cue can stay flat.
    */
-  function setUp({ balls, shot, kind = 'play', jumpElev, raise = 0, level = 0, freeTip, settings }) {
+  function setUp({ balls, shot, kind = 'play', jumpElev, raise = 0, freeTip, settings }) {
     const cue = balls[0];
     const jump = kind === 'jump';
     const tipA = shot.a;
@@ -67,7 +66,7 @@ export function createBody({ camera, cues }) {
     address = { x: cue.x, y: cue.y, angle: shot.angle, a: tipA, b: tipB, kind, active: cue.active };
     lifted = false;
     lefty = settings.hand === 'left';
-    const minimum = jump ? jumpElev : raise || level || undefined;
+    const minimum = jump ? jumpElev : raise || undefined;
     elevation = cueElevation(cue, shot.angle, { tipA, tipB, balls, minimum });
     flattest = !raise || jump ? elevation : cueElevation(cue, shot.angle, { tipA, tipB: freeTip ? naturalTip(cue, shot.angle, { balls }) : tipB, balls });
     bridge = null;
@@ -80,6 +79,17 @@ export function createBody({ camera, cues }) {
     if (bridge) elevation = bridge.elev; // a little steeper where the hand needs the room
     maxPull = bridge ? Math.min(0.3, bridge.distance - 0.02) : NO_HAND_PULL; // the tip must not leave the hand
     maxFollow = followRoom(cue, shot.angle, elevation, { tipA, tipB });
+  }
+
+  /**
+   * How cue and hand would lie with the tip at height `b` and the cue `raise` steep, whatever lies there now. The hand is
+   * chosen without a look at the one on the table, so that the same bridge height always means the same shot.
+   */
+  function lie({ balls, shot, kind = 'play', settings }, b, raise) {
+    const place = { tipA: shot.a, tipB: b };
+    const elev = cueElevation(balls[0], shot.angle, { ...place, balls, minimum: raise || undefined });
+    const p = hand && chooseBridge(balls, shot.angle, hand.hands, { ...place, preferred: settings.bridge, jump: kind === 'jump', elev, lefty: settings.hand === 'left' });
+    return p ? { elev: p.elev, height: restHeight(p), kind: p.kind } : { elev, height: shaftHeight(NO_HAND_PULL, elev, b), kind: null };
   }
 
   function poseCue() {
@@ -141,6 +151,9 @@ export function createBody({ camera, cues }) {
     sit(eyeThere) { seat = eyeThere; },
     setHand(h) { hand = h; },
     setUp,
+    lie,
+    /** Choose the hand afresh next time, as lie() does. */
+    regrip() { if (hand) hand.place = null; },
 
     timeline: (speed, drawn) => strokeTimeline(speed, { maxPull, maxFollow, drawn }),
     pull: (speed, share) => pullFor(speed, { maxPull, share }),

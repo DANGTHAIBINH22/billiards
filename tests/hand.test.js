@@ -477,42 +477,8 @@ test('T-013.AC5: with a ball just behind the cue ball there is a hand at every s
   }
 });
 
-// ---------- T-013: bridge height, the cue staying parallel ----------
-test('T-013.AC6: a millimetre more bridge is a millimetre more cue, at the tip, in the hand and at the butt', () => {
-  const [cue] = SPOTS['mid-table'];
-  for (const preferred of ['open', 'closed']) for (const raise of [0, 6, 12, 20]) {
-    const at = (tipB, minimum, previous) => {
-      const elev = cueElevation(cue, 0, { tipB, minimum });
-      return chooseBridge([cue], 0, headers, { preferred, tipB, elev, previous });
-    };
-    const start = at(0, raise ? raise * DEG : undefined, null);
-    let { b } = shiftTip(0, 0);
-    let last = start;
-    for (let mm = 1; mm <= 14; mm++) {
-      b = shiftTip(b, 1).b;
-      const p = at(b, start.elev, last);
-      assert.ok(Math.abs(p.elev - start.elev) < 0.1 * DEG, `${preferred}, cue at ${raise}: ${(p.elev / DEG).toFixed(2)} after ${mm} mm, was ${(start.elev / DEG).toFixed(2)}`);
-      const up = (d) => (shaftHeight(d, p.elev, b) - shaftHeight(d, start.elev, 0)) * 1000 * Math.cos(p.elev);
-      for (const d of [0, 0.2, 1.4]) assert.ok(Math.abs(up(d) - mm) < 0.1 + d * 2.5, `${up(d)} mm at ${d} m, wanted ${mm}`);
-      last = p;
-    }
-    assert.ok(restHeight(last) > restHeight(start) + 0.012 - Math.abs(last.distance - start.distance), 'the hand has come up with it');
-  }
-});
-
-test('T-013.AC7: going down the cue stays level until the back of the hand is in the way, and then tips up only a little', () => {
-  const [cue] = SPOTS['mid-table'];
-  const at = (tipB, minimum) => chooseBridge([cue], 0, headers, { tipB, elev: cueElevation(cue, 0, { tipB, minimum }) });
-  const start = at(0);
-  let before = start.elev;
-  for (let mm = 1; mm <= 12; mm++) {
-    const p = at(shiftTip(0, -mm).b, start.elev);
-    assert.ok(p.elev >= before - 0.35 * DEG && p.elev - start.elev < 2 * DEG, `${(p.elev / DEG).toFixed(2)} at ${mm} mm down`);
-    before = p.elev;
-  }
-});
-
-test('T-013.AC8: the bridge stops where the tip would slip, less far with side spin', () => {
+// ---------- T-013: where the tip has to stop; the bridge itself is in lift.test.js (T-021) ----------
+test('T-013.AC8: the tip stops where it would slip, less far with side spin', () => {
   assert.equal(shiftTip(0.5, 1).end, 1);
   assert.equal(shiftTip(-0.5, -1).end, -1);
   assert.equal(shiftTip(0.45, 1).end, 0);
