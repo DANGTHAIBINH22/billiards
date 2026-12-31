@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const PAGES = ['index.html', 'gia-lap/index.html', 'bai-hoc/index.html'];
+const PAGES = ['index.html', 'gia-lap/index.html', 'bai-hoc/index.html', 'bai-hoc/chay-dan/index.html'];
 const PARTS = ['js', 'css', 'vendor', 'assets', 'lessons'];
 const read = (...p) => readFileSync(join(...p), 'utf8');
 const stamp = (src, out) => execFileSync('sh', [join(root, 'stamp.sh'), src, out], { encoding: 'utf8' }).trim();

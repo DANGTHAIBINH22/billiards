@@ -3,9 +3,13 @@
 import * as THREE from 'three';
 import { R } from './physics.js';
 
-/** Flat ribbon on the cloth following `pts` ([[x,y],...]). */
-export function ribbon(pts, { width = 0.006, color = '#fff', dash = 0, y = 0.004 } = {}) {
+/**
+ * Flat ribbon on the cloth following `pts` ([[x,y],...]). With `times`, one for each point, `userData.times` tells when each
+ * drawn piece (6 indices) is reached, so that it can be shown as far as a film has run.
+ */
+export function ribbon(pts, { width = 0.006, color = '#fff', dash = 0, y = 0.004, times = null } = {}) {
   const pos = [];
+  const reached = [];
   const idx = [];
   let acc = 0;
   const hw = width / 2;
@@ -19,6 +23,7 @@ export function ribbon(pts, { width = 0.006, color = '#fff', dash = 0, y = 0.004
     const on = !dash || Math.floor(acc / dash) % 2 === 0;
     acc += len;
     if (!on) continue;
+    if (times) reached.push(times[i + 1]);
     const nx = (-dy / len) * hw;
     const ny = (dx / len) * hw;
     const k = pos.length / 3;
@@ -30,6 +35,7 @@ export function ribbon(pts, { width = 0.006, color = '#fff', dash = 0, y = 0.004
   geo.setIndex(idx);
   const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, toneMapped: false }));
   mesh.renderOrder = 2;
+  if (times) mesh.userData.times = reached;
   return mesh;
 }
 

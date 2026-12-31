@@ -19,6 +19,9 @@ import { TIERS, adjust, createFrameMonitor, loadLearned, pickInitialTier, saveLe
 import { createAudio } from './audio.js';
 import { createDrops } from './drops.js';
 import { createRecorder, createPlayback, replayCamera } from './replay.js';
+import { captionAt, createFilm, hitText } from './film.js';
+import { readLeave, sightLines, targetsOf } from './safety.js';
+import { DRILLS_PAGE, drillScenario, findDrill, gradeLabel, loadDrills, readDrills, saveDrill } from './site/drills.js';
 import { loadHand } from './hand/hand.js';
 import { createBody, poseOf, facing } from './player/body.js';
 import { DEFAULT_GEAR, SPREAD, ballSpeed, chalkAfter, cueSpec, gearFactor, gripLimit, miscued, slipChance, slips } from './gear.js';
@@ -94,6 +97,7 @@ const state = {
   breakPower: false, // power slider reaches break speed; offered only for a break and cleared after the shot
   scenario: null, // table loaded from a share link or lesson file; "reset" returns to it
   lesson: null, // { demo, saved } while the scenario has a goal: one graded shot, then retry
+  drill: null, // { list, i } while the lesson is one of the safety exercises
 };
 
 // The jump cue is asked about all over: a view of `cue`.
@@ -261,6 +265,9 @@ scene.add(targetRing);
 // Lesson targets (pocket to aim for, zone where the cue ball must stop). Unlike `overlay` they stay during the shot.
 const goalMarks = new THREE.Group();
 scene.add(goalMarks);
+const sightMarks = new THREE.Group(); // what the next player can see, once a safety has been played
+const filmMarks = new THREE.Group(); // the ways of the balls in a film, as far as it has run
+scene.add(sightMarks, filmMarks);
 
 // ---------- Layout / camera ----------
 const avail = { w: 1, h: 1 }; // part of the viewport not covered by the control panel
@@ -269,6 +276,7 @@ const SHORT_SIDE = TABLE.hy + 0.2;
 const BUTTON_ROW = 84; // px, with the line of text about the last shot
 const seenFromAbove = () => (state.replay ? state.replay.top : state.view === 'top');
 const MIN_TABLE_W = 600; // below this the lesson cards overlap the table rather than shrink it further
+const MIN_DRILL_W = 300; // an exercise is about where every ball lies: none may be under a card
 
 function layout() {
   const w = innerWidth;
@@ -282,7 +290,7 @@ function layout() {
   const bar = $('playBar').offsetHeight;
   if (w <= 760 && (h > 500 || !above)) {
     // From above the whole table has to stay clear: of the row of buttons over the bar, or of the replay's card
-    const row = !above ? 0 : state.replay ? $('shotCard').offsetHeight + 16 : BUTTON_ROW;
+    const row = state.replay?.film ? $('film').offsetHeight + 16 : !above ? 0 : state.replay ? $('shotCard').offsetHeight + 16 : BUTTON_ROW;
     const ph = (collapsed ? bar : pr.height) + row;
     const bottomOf = (id) => ($(id).hidden ? 0 : $(id).getBoundingClientRect().bottom);
     const top = Math.max(bottomOf('hud'), bottomOf('score'), bottomOf('lesson'));
@@ -290,12 +298,12 @@ function layout() {
     Object.assign(avail, { w, h: h - ph - top });
     camera.setViewOffset(w, h, 0, (ph - top) / 2, w, h);
   } else if (above) {
-    const bottom = bar + (h > 500 ? 74 : 52); // the hint and the last shot's card
+    const bottom = state.replay?.film ? 8 : bar + (h > 500 ? 74 : 52); // the hint and the last shot's card
     const room = h - bottom;
     const rightOf = (id) => ($(id).hidden ? 0 : $(id).getBoundingClientRect().right);
     const edge = collapsed ? 0 : pr.width + 32;
-    const least = Math.min(MIN_TABLE_W, (room * LONG_SIDE) / SHORT_SIDE);
-    let left = Math.max(rightOf('hud'), rightOf('score'), rightOf('lesson'), h > 500 || state.replay ? 0 : 112) + 8; // 112: the last shot's buttons
+    const least = Math.min(state.drill ? MIN_DRILL_W : MIN_TABLE_W, (room * LONG_SIDE) / SHORT_SIDE);
+    let left = Math.max(rightOf('hud'), rightOf('score'), rightOf('lesson'), rightOf('film'), h > 500 || state.replay ? 0 : 112) + 8; // 112: the last shot's buttons
     let right = state.replay ? edge : w - $('topToggle').getBoundingClientRect().left;
     const squeeze = Math.max(0, Math.min(1, (w - edge - least) / (left + right - edge || 1)));
     left *= squeeze; // on a narrow window the cards may lie over the ends of the table
@@ -305,7 +313,7 @@ function layout() {
   } else {
     const right = collapsed ? 0 : pr.width + 32;
     // A lesson stacks its cards down the left edge: keep the table clear of them when the window is wide enough.
-    const cards = state.lesson ? $('lesson').getBoundingClientRect().right + 16 : 0;
+    const cards = state.lesson ? $(state.replay?.film ? 'film' : 'lesson').getBoundingClientRect().right + 16 : 0;
     const left = w - right - cards >= MIN_TABLE_W ? cards : 0;
     Object.assign(avail, { w: w - right - left, h });
     camera.setViewOffset(w, h, (right - left) / 2, bar / 2, w, h); // the bar covers the cue otherwise
@@ -342,10 +350,12 @@ function fitDistance(halfW, halfH) {
   return Math.max(halfW / (t * (avail.w / full)), halfH / (t * (avail.h / full)));
 }
 
+/** Does the text of the exercise speak of upper and lower rails? The safety exercises never do. */
+const namesSides = () => !!state.lesson && !state.scenario.goal.safety;
 function frameView(view) {
   // From above, a tall screen shows the table lengthways, nearly twice as large. A lesson keeps it lying: its text says
   // "top right pocket" and "upper rail". Which way it lies depends on the screen alone: it must not flip as the panel opens.
-  const turned = view === 'top' && !state.lesson && innerHeight > innerWidth;
+  const turned = view === 'top' && !namesSides() && innerHeight > innerWidth;
   const fit = turned ? fitDistance(SHORT_SIDE, LONG_SIDE) : fitDistance(LONG_SIDE, SHORT_SIDE);
   // On a narrow portrait screen the whole table only fits from beyond the usual limit; without this the table ran
   // off both sides of a phone and the far pockets could not be seen.
@@ -402,7 +412,7 @@ function setView(name) {
   state.view = v;
   if (entering) { controls.maxDistance = MAX_ZOOM_OUT; body.walkFrom(poseOf(camera), true); }
   // The game is played on the table itself and the panel stays one tap away, except where its tools are the point.
-  if (!isPhone() && !state.panelPinned) setPanel(v === 'cheek' || (v !== 'player' && !!state.lesson && innerHeight > 500));
+  if (!isPhone() && !state.panelPinned) setPanel(v === 'cheek' || (v !== 'player' && !!state.lesson && innerHeight > 500 && (namesSides() || innerWidth >= 1280)));
   document.querySelectorAll('#views button').forEach((b) => b.classList.toggle('on', b.dataset.view === v));
   $('topToggle').classList.toggle('on', v === 'top');
   $('topToggle').setAttribute('aria-pressed', String(v === 'top'));
@@ -628,7 +638,9 @@ function loadShot(s) {
   state.level = null;
 }
 
-function applyScenario(sc) {
+function applyScenario(sc, { keepView = false } = {}) {
+  endReplay();
+  const view = keepView && state.lesson ? null : sc.view;
   state.scenario = sc;
   state.lesson = sc.goal ? { demo: false, saved: null } : null;
   state.practice = { preset: 'custom', seed: 0, zone: null };
@@ -644,14 +656,16 @@ function applyScenario(sc) {
   }
   renderLesson();
   afterSetup();
-  setView(sc.view);
+  if (view) setView(view); else resize();
   state.beforeTop = 'player';
 }
 
 function leaveScenario() {
   if (!state.scenario) return;
+  endReplay();
   state.scenario = null;
   state.lesson = null;
+  state.drill = null;
   endBreakPower(); // it came with the lesson's shot
   document.body.classList.remove('lesson');
   renderLesson();
@@ -843,6 +857,35 @@ function cutText(info) {
 
 let labelHalf = 0;
 const LABEL_GAP = 22; // px between the label and the top of the ball it belongs to
+/** Numbers beside the balls while an exercise is seen from above, where the balls are too small to be read. */
+const _tag = new THREE.Vector3();
+const TAG_SPOTS = [[17, -14], [-17, -14], [17, 14], [-17, 14], [20, 0], [-20, 0], [0, -20], [0, 20]]; // px from the ball to the middle of its number
+function updateBallTags() {
+  const on = !!state.lesson && !namesSides() && seenFromAbove();
+  const box = $('ballTags');
+  if (box.hidden !== !on) box.hidden = !on;
+  if (!on) return;
+  const at = drawn.map((d) => {
+    if (!d.active || d.out) return null;
+    _tag.set(d.x, 0, -d.y).project(camera);
+    return [((_tag.x + 1) / 2) * innerWidth, ((1 - _tag.y) / 2) * innerHeight];
+  });
+  const others = [...at];
+  for (let id = 1; id < 16; id++) {
+    const tag = box.children[id - 1] ?? box.appendChild(Object.assign(document.createElement('span'), { textContent: id }));
+    const p = at[id];
+    if (tag.hidden !== !p) tag.hidden = !p;
+    if (!p) continue;
+    // Not over another ball or its number; it stays on the side it was on while that is free
+    const room = ([dx, dy]) => Math.min(...others.map((q, i) => (q && i !== id ? Math.hypot(q[0] - p[0] - dx, q[1] - p[1] - dy) : Infinity)));
+    let spot = Number(tag.dataset.spot ?? 0);
+    if (room(TAG_SPOTS[spot]) < 16) spot = TAG_SPOTS.reduce((best, s, i) => (room(s) > room(TAG_SPOTS[best]) ? i : best), 0);
+    tag.dataset.spot = spot;
+    others.push([p[0] + TAG_SPOTS[spot][0], p[1] + TAG_SPOTS[spot][1]]);
+    tag.style.transform = `translate(${(p[0] + TAG_SPOTS[spot][0]).toFixed(1)}px, ${(p[1] + TAG_SPOTS[spot][1]).toFixed(1)}px) translate(-50%, -50%)`;
+  }
+}
+
 function updateCutLabel() {
   const label = $('cutLabel');
   const info = state.pending?.info;
@@ -1456,7 +1499,10 @@ function aimAt(p) {
   state.dirty = true;
 }
 
-const targetBall = () => state.balls[rotationBall(state.game)];
+const targetBall = () => {
+  const { kind } = state.scenario?.goal?.safety ?? {};
+  return state.balls[kind === 9 || kind === 10 ? targetsOf(kind, null, state.balls)[0] : rotationBall(state.game)];
+};
 
 /** In 9- and 10-ball, turn cue and eyes to the lowest ball. The player goes on aiming from there. */
 function faceTarget() {
@@ -2277,7 +2323,9 @@ addEventListener('keydown', (e) => {
   if (state.turn && code === 'Space') { e.preventDefault(); if (!e.repeat) $('hurry').click(); return; }
   if (state.phase === 'replay') {
     if (e.repeat) return;
-    if (['Space', 'Escape', 'KeyR'].includes(code)) { e.preventDefault(); stopReplay(); }
+    if (state.replay.film && code === 'Space') { e.preventDefault(); toggleFilm(); }
+    else if (state.replay.film && code.startsWith('Arrow')) { e.preventDefault(); windFilm(state.replay.film.t + (code === 'ArrowLeft' || code === 'ArrowDown' ? -0.5 : 0.5)); }
+    else if (['Space', 'Escape', 'KeyR'].includes(code)) { e.preventDefault(); stopReplay(); }
     else if (code === 'KeyZ') retakeShot();
     else if (code === 'Digit2') toggleReplayTop();
     return;
@@ -3031,11 +3079,20 @@ function startReplay() {
   audio.strike(record.shot.speed, { miscue: !!record.shot.miscue });
 }
 
+/** Behind the cue ball, standing, with the far end of the table in sight. */
+function shooterCamera({ balls, shot }) {
+  const [c, s] = [Math.cos(shot.angle), Math.sin(shot.angle)];
+  const { x, y } = balls[0];
+  return { pos: { x: x - 1.25 * c, y: y - 1.25 * s, z: 1.05 }, look: { x: x + 0.55 * c, y: y + 0.55 * s, z: 0 }, fov: 62 };
+}
+
 /** Where a replay is watched from: beside the table, close to the shot, or from above with the whole table in sight. */
 function placeReplayCamera() {
   const { top, record } = state.replay;
+  const own = !!state.replay.film && camera.aspect < 1; // beside the table a tall screen shows mostly floor
   $('replayTop').textContent = top ? 'Nhìn cạnh bàn' : 'Nhìn từ trên';
-  const cam = top ? { fov: 42 } : replayCamera(record, camera.aspect);
+  $('filmTop').textContent = !top ? 'Nhìn từ trên' : own ? 'Mắt người đánh' : 'Nhìn cạnh bàn';
+  const cam = top ? { fov: 42 } : own ? shooterCamera(record) : replayCamera(record, camera.aspect);
   camera.fov = cam.fov;
   layout();
   if (top) { frameView('top'); return; }
@@ -3045,12 +3102,14 @@ function placeReplayCamera() {
 
 function toggleReplayTop() {
   if (!state.replay) return;
-  state.replayTop = state.replay.top = !state.replay.top;
+  if (state.replay.film) filmTop = !state.replay.top; else state.replayTop = !state.replay.top;
+  state.replay.top = !state.replay.top;
   placeReplayCamera();
 }
 
 function runReplay(dt) {
   const r = state.replay;
+  if (r.film) { runFilm(dt); return; }
   runDrops(dt * REPLAY_RATE);
   const events = r.play.step(dt * REPLAY_RATE, keepPlaces);
   drops.take(events);
@@ -3062,7 +3121,8 @@ function runReplay(dt) {
 /** Forget the replay and show the live table again; the caller decides what comes next. */
 function endReplay() {
   if (!state.replay) return;
-  const { saved, back } = state.replay;
+  const { saved, back, film } = state.replay;
+  if (film) clearFilm();
   state.replay = null;
   drops.restore(saved.drops);
   state.phase = back;
@@ -3077,6 +3137,7 @@ function endReplay() {
 }
 
 function stopReplay() {
+  if (state.replay.film) { closeFilm(); return; }
   const { resized } = state.replay;
   endReplay();
   syncMeshes();
@@ -3110,17 +3171,64 @@ function renderLesson() {
   const sc = state.scenario;
   const on = !!state.lesson;
   $('lesson').hidden = !on;
+  document.body.classList.toggle('drill', on && !!sc.goal.safety);
   drawGoalMarks(on ? sc.goal : null);
+  disposeGroup(sightMarks);
   if (!on) return;
   // Scenario text is untrusted (share links): text nodes only, never markup.
   $('lessonTitle').textContent = sc.title || 'Bài tập';
   $('lessonPrompt').textContent = sc.prompt;
   // Opened full screen from a lesson page (phones do this): offer the way back. Embedded, the page is already there.
   const back = $('lessonBack');
-  back.hidden = !sc.id || document.body.classList.contains('embed');
-  if (sc.id) back.href = `/bai-hoc/?id=${encodeURIComponent(sc.id)}`;
+  const d = state.drill;
+  back.hidden = (!sc.id && !d) || document.body.classList.contains('embed');
+  back.textContent = d ? '← Các bài chạy đạn' : '← Về bài học';
+  if (d) back.href = `${DRILLS_PAGE}#${sc.id}`; else if (sc.id) back.href = `/bai-hoc/?id=${encodeURIComponent(sc.id)}`;
+  renderDrill();
   renderLessonResult(null);
   syncLessonButtons();
+}
+
+/** What a safety exercise has beside a lesson: its place in the list, the best result so far, a tip on request. */
+function renderDrill() {
+  const d = state.drill;
+  $('drillBar').hidden = !d;
+  $('drillTip').hidden = true;
+  $('lessonTip').setAttribute('aria-expanded', 'false');
+  if (!d) return;
+  const now = d.list[d.i];
+  const best = readDrills().best[now.id];
+  $('drillWhere').textContent = `${now.groupTitle} · ${d.i + 1}/${d.list.length} · ${now.levelLabel}`;
+  $('drillBest').textContent = best ? gradeLabel(best) : '';
+  $('drillBest').className = best ?? '';
+  $('drillPrev').disabled = d.i === 0;
+  $('drillNext').disabled = d.i === d.list.length - 1;
+  $('drillTip').textContent = now.tip;
+}
+
+function openDrill(i) {
+  const d = state.drill;
+  if (!d?.list[i]) return;
+  d.i = i;
+  const sc = drillScenario(d.list[i]);
+  applyScenario(sc, { keepView: true });
+  history.replaceState(null, '', `?drill=${encodeURIComponent(sc.id)}`); // a reload, or the way back, finds this one
+}
+for (const [id, step] of [['drillPrev', -1], ['drillNext', 1], ['lessonNext', 1]]) $(id).addEventListener('click', () => openDrill(state.drill.i + step));
+$('lessonTip').addEventListener('click', () => {
+  $('drillTip').hidden = !$('drillTip').hidden;
+  $('lessonTip').setAttribute('aria-expanded', String(!$('drillTip').hidden));
+});
+
+/** Straight ways to the balls the next player has to hit: green where one is open, red up to the ball that blocks it. */
+function drawSight(balls, leave) {
+  disposeGroup(sightMarks);
+  if (!leave) return;
+  const shown = [...leave.targets].sort((p, q) => q.seen - p.seen || p.d - q.d).slice(0, 3);
+  const cue = balls.find((b) => b.id === 0);
+  for (const t of shown) for (const { to, free } of sightLines(balls, t.id)) {
+    sightMarks.add(ribbon([[cue.x, cue.y], [to.x, to.y]], { width: 0.009, color: free ? '#6be3a0' : '#ff6b6b', y: 0.005 }));
+  }
 }
 
 function shotText(s) {
@@ -3131,17 +3239,18 @@ function shotText(s) {
   return comma(`Hướng cơ ${s.angle.toFixed(2)}°`) + ` · Lực ${s.power}% · Điểm chạm: ${tip.join(', ') || 'giữa bi'}`;
 }
 
+const HEADING = /^(Đui|Khó|Còn dễ|Lỗi): /; // of a safety's result: it stands over the list already
 function renderLessonResult(res) {
   $('lessonResult').hidden = !res;
   if (!res) return;
   const demo = state.lesson.demo;
   const v = $('lessonVerdict');
-  v.textContent = demo ? 'Cú mẫu' : res.pass ? 'Đạt' : 'Chưa đạt';
-  v.className = demo ? '' : res.pass ? 'ok' : 'bad';
+  v.textContent = demo ? 'Cú mẫu' : res.level ? gradeLabel(res.level) : res.pass ? 'Đạt' : 'Chưa đạt';
+  v.className = demo ? '' : res.level === 'dui' ? 'best' : res.pass ? 'ok' : 'bad';
   $('lessonChecks').replaceChildren(...res.checks.map((c) => {
     const li = document.createElement('li');
     li.className = c.ok ? 'ok' : 'bad';
-    li.textContent = `${c.ok ? '✓' : '✗'} ${c.text}`;
+    li.textContent = `${c.ok ? '✓' : '✗'} ${res.level ? c.text.replace(HEADING, '').replace(/^./u, (l) => l.toUpperCase()) : c.text}`;
     return li;
   }));
   $('lessonNote').textContent = demo ? shotText(state.scenario.demo) : '';
@@ -3152,20 +3261,29 @@ function syncLessonButtons() {
   const aiming = state.phase === 'aim' || state.phase === 'charge';
   const done = state.phase === 'modal';
   syncPlayBar(); // the shoot button is on the bar
+  const film = !!state.scenario.goal.safety;
+  const passed = done && film && !$('lessonVerdict').classList.contains('bad') && state.drill && state.drill.i < state.drill.list.length - 1;
   $('lessonRetry').hidden = !done;
+  $('lessonRetry').textContent = film ? 'Đánh lại' : 'Thử lại';
+  $('lessonRetry').classList.toggle('primary', !passed);
+  $('lessonNext').hidden = !passed;
+  $('lessonTip').hidden = !state.drill || done;
+  $('lessonDemo').textContent = film ? 'Xem video' : 'Xem cú mẫu';
   $('lessonDemo').hidden = !state.scenario.demo;
   $('lessonDemo').disabled = !aiming && !done;
   $('lessonRetry').disabled = state.phase === 'replay';
 }
 
+const startBalls = () => state.scenario.balls.map((b) => createBall(b.id, b.x, b.y));
 // A lesson is one graded shot. The balls stay where they stopped so the result can be read off the table.
 function finishLessonShot() {
   state.phase = 'modal';
-  const result = evaluateGoal(state.scenario.goal, state.events, state.balls);
+  const result = evaluateGoal(state.scenario.goal, state.events, state.balls, startBalls());
+  drawSight(state.balls, result.leave);
   renderLessonResult(result);
   syncLessonButtons();
   // Watching the model shot is not passing the lesson.
-  if (result.pass && !state.lesson.demo && state.scenario.id) markPassed(state.scenario.id);
+  if (state.drill) { if (result.pass) saveDrill(state.scenario.id, result.level); renderDrill(); syncLessonButtons(); } else if (result.pass && !result.level && !state.lesson.demo && state.scenario.id) markPassed(state.scenario.id);
 }
 
 function retryLesson() {
@@ -3177,6 +3295,7 @@ function retryLesson() {
   ls.demo = false;
   placeScenarioBalls();
   renderLessonResult(null);
+  disposeGroup(sightMarks);
   afterSetup();
   syncLessonButtons();
 }
@@ -3195,7 +3314,158 @@ function playDemo() {
 }
 
 $('lessonRetry').addEventListener('click', retryLesson);
-$('lessonDemo').addEventListener('click', playDemo);
+$('lessonDemo').addEventListener('click', () => (state.scenario.goal.safety ? openFilm() : playDemo()));
+
+// ---------- The model shot of a safety, as a film ----------
+const FILM_LEAD = 1.5; // s of aim and stroke before the hit
+const FILM_RATES = [1, 0.5, 0.25];
+let filmTop = true; // from above the ways of both balls are plain; the player's choice stays for the next film
+let filmRate = 0;
+const AIM_STATE = ['shot', 'cue', 'elev', 'breakPower', 'raise', 'level', 'tipSet'];
+
+function openFilm() {
+  const sc = state.scenario;
+  if (!state.lesson || !sc.demo || (state.phase !== 'aim' && state.phase !== 'modal')) return;
+  endDrag();
+  if (state.dirty) refreshAim();
+  audio.stopAll();
+  const mine = Object.fromEntries(AIM_STATE.map((k) => [k, state[k]]));
+  placeScenarioBalls();
+  loadShot(sc.demo);
+  drops.clear();
+  body.setUp(playerInput()); // the cue lies as it would for this shot, and that is what the engine is given
+  const speed = powerToSpeed(state.shot.power);
+  const shot = shotNow(speed);
+  const start = cloneBalls(state.balls);
+  const play = createFilm({ balls: start, shot });
+  const line = body.timeline(speed, body.pull(speed, state.shot.power / 100));
+  const ways = [...play.paths].filter(([id]) => id === 0 || id === play.hit?.id || play.paths.has(id)).map(([id, path]) => {
+    const way = ribbon(path, { width: id === 0 ? 0.008 : 0.006, color: id === 0 ? '#ffffff' : id === play.hit?.id ? '#f2c14e' : '#ff9a56', times: path.map((p) => p[2]) });
+    filmMarks.add(way);
+    return way;
+  });
+  disposeGroup(overlay);
+  disposeGroup(sightMarks);
+  $('cutLabel').hidden = true;
+  const verdict = evaluateGoal(sc.goal, play.all, play.final, start);
+  state.replay = {
+    play, record: { balls: start, shot, final: play.final }, hold: 0, back: 'aim', top: filmTop, resized: false,
+    film: { t: -FILM_LEAD, playing: true, line, ways, mine, start, verdict, intro: play.hit ? `Ngắm ${hitText(play.hit)}` : 'Ngắm' },
+    saved: { drops: drops.save(), pos: camera.position.clone(), look: controls.target.clone(), fov: camera.fov, turned: state.turned },
+  };
+  state.phase = 'replay';
+  controls.enabled = false;
+  $('film').hidden = false;
+  $('lesson').hidden = true;
+  document.body.classList.add('film');
+  $('filmTitle').textContent = sc.title;
+  $('filmShot').textContent = shotText(sc.demo).split(' · ').slice(1).join(' · ');
+  drawTipDot($('filmTip'), sc.demo);
+  $('filmSeek').min = -FILM_LEAD;
+  $('filmSeek').max = play.duration;
+  keepPlaces(play.balls);
+  syncMeshes();
+  syncPlayBar();
+  syncLessonButtons();
+  syncFilm();
+  placeReplayCamera();
+}
+
+function runFilm(dt) {
+  const r = state.replay;
+  const { film: f, play } = r;
+  const rate = FILM_RATES[filmRate];
+  const was = f.t;
+  if (f.playing) {
+    f.t += dt * rate;
+    const ran = Math.min(f.t, f.t - Math.max(was, 0));
+    if (f.t > 0) {
+      if (was <= 0) audio.strike(r.record.shot.speed, {});
+      const events = play.step(Math.max(0, ran), keepPlaces);
+      drops.take(events);
+      hearBalls(events, play.balls, play.simTime, rate);
+      syncMeshes(Math.max(0, ran), play.share);
+      if (play.done) { f.t = play.duration; f.playing = false; audio.rolling(0); }
+    }
+    runDrops(dt * rate);
+  }
+  const { line } = f;
+  const at = line.contactAt + f.t;
+  if (at < 0) body.settle(dt, line.offsetAt(0)); else body.setOffset(line.offsetAt(at));
+  syncFilm();
+}
+
+function syncFilm() {
+  const { film: f, play } = state.replay;
+  const over = play.done && f.t >= play.duration;
+  for (const way of f.ways) way.geometry.setDrawRange(0, 6 * way.userData.times.filter((t) => t <= f.t).length);
+  const say = over ? f.verdict.checks.at(-1).text : f.t < 0 ? f.intro : captionAt(play.story, f.t) ?? f.intro;
+  if ($('filmSay').textContent !== say) $('filmSay').textContent = say;
+  $('filmSay').classList.toggle('best', over && f.verdict.level === 'dui');
+  if (over !== f.told) { f.told = over; if (over) drawSight(play.final, f.verdict.leave); else disposeGroup(sightMarks); }
+  if (document.activeElement !== $('filmSeek') || f.playing) $('filmSeek').value = f.t;
+  $('filmPlay').textContent = f.playing ? 'Dừng' : over ? 'Xem lại' : 'Chạy';
+  $('filmRate').textContent = ['1×', '½×', '¼×'][filmRate];
+}
+
+function toggleFilm() {
+  const { film: f, play } = state.replay;
+  if (f.playing) audio.rolling(0);
+  else if (play.done) windFilm(-FILM_LEAD);
+  f.playing = !f.playing;
+  syncFilm();
+}
+
+function windFilm(t) {
+  const { film: f, play, saved } = state.replay;
+  f.t = Math.max(-FILM_LEAD, Math.min(play.duration, t));
+  play.seek(f.t);
+  drops.restore(saved.drops);
+  audio.stopAll();
+  audio.rolling(0);
+  keepPlaces(play.balls);
+  syncMeshes();
+  if (f.t >= play.duration) f.playing = false;
+  syncFilm();
+}
+
+/** Everything of the film goes, and the player has their own shot back. The caller sets the table. */
+function clearFilm() {
+  Object.assign(state, state.replay.film.mine);
+  disposeGroup(filmMarks);
+  disposeGroup(sightMarks);
+  $('film').hidden = true;
+  $('lesson').hidden = false;
+  document.body.classList.remove('film');
+}
+
+function closeFilm() {
+  const { resized } = state.replay;
+  endReplay();
+  placeScenarioBalls();
+  renderLessonResult(null);
+  afterSetup();
+  syncLessonButtons();
+  layout();
+  if (orbits() && (resized || state.view === 'top')) frameView(state.view);
+}
+$('filmPlay').addEventListener('click', toggleFilm);
+$('filmRate').addEventListener('click', () => { filmRate = (filmRate + 1) % FILM_RATES.length; syncFilm(); });
+$('filmTop').addEventListener('click', toggleReplayTop);
+$('filmClose').addEventListener('click', closeFilm);
+$('filmSeek').addEventListener('input', () => { state.replay.film.playing = false; windFilm(Number($('filmSeek').value)); });
+
+/** Where the tip meets the cue ball, seen from behind it. */
+function drawTipDot(canvas, { a, b }) {
+  const px = canvas.width;
+  const g = canvas.getContext('2d');
+  const r = px / 2 - 2;
+  g.clearRect(0, 0, px, px);
+  g.beginPath(); g.arc(px / 2, px / 2, r, 0, 2 * Math.PI); g.fillStyle = '#f4f1e8'; g.fill();
+  g.strokeStyle = 'rgba(0, 0, 0, .25)'; g.lineWidth = 1.5;
+  g.beginPath(); g.moveTo(px / 2, 4); g.lineTo(px / 2, px - 4); g.moveTo(4, px / 2); g.lineTo(px - 4, px / 2); g.stroke();
+  g.beginPath(); g.arc(px / 2 + a * r, px / 2 - b * r, px * 0.1, 0, 2 * Math.PI); g.fillStyle = '#d64532'; g.fill();
+}
 
 // ---------- Share / load ----------
 async function shareTable() {
@@ -3261,9 +3531,15 @@ async function fetchLesson(id) {
 async function scenarioFromUrl(query) {
   try {
     if (query.has('s')) return decodeScenario(query.get('s'));
+    if (query.has('drill')) {
+      const list = await loadDrills();
+      const i = findDrill(list, query.get('drill'));
+      state.drill = { list, i };
+      return drillScenario(list[i]);
+    }
     return await fetchLesson(query.get('lesson'));
   } catch (err) {
-    if (query.has('lesson')) window.__load?.fail('lesson', `${err.message}.`); else toast(err.message, 6000);
+    if (query.has('lesson') || query.has('drill')) window.__load?.fail('lesson', `${err.message}.`); else toast(err.message, 6000);
     return null;
   }
 }
@@ -3355,6 +3631,7 @@ function advanceShot(dt) {
 const UP_AGAIN = 1.3; // s the computer stays down on its shot
 const CUE_LINGER = 0.6; // s the cue stays in sight after contact when seen from outside
 function cueShown() {
+  if (state.replay) return !!state.replay.film && state.replay.film.t < CUE_LINGER;
   if (state.turn) return !body.lifted;
   if (drag?.kind === 'ball') return false; // the hand is on the ball
   if (state.view === 'cheek') return false; // the cue would pass through the eye
@@ -3427,7 +3704,7 @@ renderer.domElement.addEventListener('webglcontextrestored', wake);
 const _seen = new THREE.Matrix4();
 /** A player who sits and thinks looks at a still picture: drawing it again 60 times a second only warms the phone. */
 function showsNews(now) {
-  const still = state.phase === 'aim' || state.phase === 'modal';
+  const still = state.phase === 'aim' || state.phase === 'modal' || (state.replay?.film && !state.replay.film.playing);
   if (!still || state.dirty || drops.moving || drag || keys.size || body.walking || figureMoves()) wake();
   const moved = !_seen.equals(camera.matrixWorld);
   _seen.copy(camera.matrixWorld);
@@ -3441,7 +3718,7 @@ function frame(dt, now) {
   if (state.phase !== 'run' && state.phase !== 'replay' && drops.moving) { runDrops(dt); syncMeshes(dt); }
   advanceShot(dt);
   moveCamera(dt);
-  body.draw(dt, { ownEyes: (state.view === 'player' && !state.turn) || (!!state.turn && !seenFromAbove() && figure.down > HAND_DOWN), cueShown: cueShown() });
+  body.draw(dt, { ownEyes: (state.view === 'player' && !state.turn && !state.replay) || (!!state.turn && !seenFromAbove() && figure.down > HAND_DOWN), cueShown: cueShown() });
   drawFigure(dt);
   table.update(drawn, cues);
   camera.getWorldDirection(_dir);
@@ -3457,6 +3734,7 @@ function frame(dt, now) {
   for (const m of room.lampParts) m.visible = lampVisible;
   updateCutLabel();
   camera.updateMatrixWorld();
+  updateBallTags();
   if (!news && _seen.equals(camera.matrixWorld)) return false;
   renderer.render(scene, camera);
   return true;
@@ -3476,9 +3754,9 @@ if (query.has('rival')) { menuForm.elements.mode.value = 'rival'; syncMenu(); } 
 if (query.has('embed')) document.body.classList.add('embed');
 let opened = true; // false: there is nothing to show behind the loading screen, which says why
 let scenarioReady = null;
-if (query.has('s') || query.has('lesson')) scenarioReady = scenarioFromUrl(query).then((sc) => { if (sc) applyScenario(sc); else opened = !query.has('lesson'); });
+if (['s', 'lesson', 'drill'].some((k) => query.has(k))) scenarioReady = scenarioFromUrl(query).then((sc) => { if (sc) applyScenario(sc); else opened = query.has('s'); });
 else if (Object.hasOwn(KINDS, query.get('match'))) startMatch({ kind: query.get('match'), race: 5, names: ['Người chơi 1', 'Người chơi 2'] });
-if (!query.has('s') && !query.has('lesson')) setView('player');
+if (!scenarioReady) setView('player');
 
 // The loading screen stays until the table, the hand and the lesson are all there and the shaders are compiled (side by
 // side where the browser can), so nothing half-built shows.
@@ -3492,7 +3770,7 @@ ready.then(() => {
   requestAnimationFrame(() => requestAnimationFrame(() => {
     if (window.__load?.done() === false) return;
     $('boot').remove();
-    if (![...query.keys()].some((k) => ['s', 'lesson', 'match', 'nomenu', 'embed'].includes(k)) && state.phase === 'aim') $('menu').showModal();
+    if (![...query.keys()].some((k) => ['s', 'lesson', 'drill', 'match', 'nomenu', 'embed'].includes(k)) && state.phase === 'aim') $('menu').showModal();
   }));
   // The first break would otherwise be the first time the contact code runs, and slow for that reason alone
   (globalThis.requestIdleCallback ?? setTimeout)(() => {
@@ -3508,4 +3786,4 @@ if (document.fullscreenEnabled) {
 }
 
 // Test / debugging hook.
-window.__billiards = { frame, bend, startCharge, releaseCharge, cancelCharge, keys, settings, changeSetting, changeStance, startReplay, stopReplay, retakeShot, toggleTop, toggleReplayTop, body, recorder, audio, applyTier, renderer, scene, applyScenario, retryLesson, playDemo, shareTable, setShow, applyThickness, applyPocket, cheekAt, setCheek, state, setPreset, startMatch, startSolo, takeCue, shoot, setTip, setView, setLines, figure, thinker, camera, controls, POCKETS, RACK_KINDS, groupOf };
+window.__billiards = { frame, bend, startCharge, releaseCharge, cancelCharge, keys, settings, changeSetting, changeStance, startReplay, stopReplay, retakeShot, toggleTop, toggleReplayTop, body, recorder, audio, applyTier, renderer, scene, applyScenario, retryLesson, playDemo, openFilm, closeFilm, windFilm, toggleFilm, openDrill, shareTable, setShow, applyThickness, applyPocket, cheekAt, setCheek, state, setPreset, startMatch, startSolo, takeCue, shoot, setTip, setView, setLines, figure, thinker, camera, controls, POCKETS, RACK_KINDS, groupOf };

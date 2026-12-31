@@ -123,6 +123,9 @@
   <link rel="modulepreload" href="/js/scenario.js">
   <link rel="modulepreload" href="/js/player/cue-pose.js">
   <link rel="modulepreload" href="/js/lesson.js">
+  <link rel="modulepreload" href="/js/film.js">
+  <link rel="modulepreload" href="/js/safety.js">
+  <link rel="modulepreload" href="/js/site/drills.js">
   <link rel="modulepreload" href="/js/site/access.js">
   <link rel="modulepreload" href="/js/site/progress.js">
   <link rel="modulepreload" href="/js/site/catalog.js">
@@ -196,8 +199,14 @@
   <!-- Lesson card (scenario with a goal) -->
   <section id="lesson" class="card" hidden aria-live="polite">
     <a id="lessonBack" class="homeLink" hidden>← Về bài học</a>
+    <div id="drillBar" hidden>
+      <span id="drillWhere"></span><b id="drillBest"></b>
+      <button id="drillPrev" aria-label="Bài trước">‹</button>
+      <button id="drillNext" aria-label="Bài sau">›</button>
+    </div>
     <h2 id="lessonTitle"></h2>
     <p id="lessonPrompt"></p>
+    <p id="drillTip" hidden></p>
     <div id="lessonResult" hidden>
       <p id="lessonVerdict"></p>
       <ul id="lessonChecks"></ul>
@@ -205,7 +214,26 @@
     </div>
     <div class="actions two">
       <button id="lessonRetry" class="primary" hidden>Thử lại</button>
+      <button id="lessonNext" class="primary" hidden>Bài sau</button>
       <button id="lessonDemo">Xem cú mẫu</button>
+      <button id="lessonTip" aria-expanded="false" aria-controls="drillTip" hidden>Mẹo</button>
+    </div>
+  </section>
+
+  <!-- The model shot of an exercise, played by the engine and watched like a film -->
+  <section id="film" class="card" aria-label="Video mô phỏng" hidden>
+    <canvas id="filmTip" width="88" height="88" role="img" aria-label="Chỗ đầu cơ chạm bi cái"></canvas>
+    <div class="filmText">
+      <h2 id="filmTitle"></h2>
+      <p id="filmShot"></p>
+    </div>
+    <p id="filmSay" aria-live="polite"></p>
+    <input id="filmSeek" type="range" step="0.02" aria-label="Tua video">
+    <div class="filmRow">
+      <button id="filmPlay" class="primary" title="Phím Space">Dừng</button>
+      <button id="filmRate" aria-label="Tốc độ">1×</button>
+      <button id="filmTop">Nhìn cạnh bàn</button>
+      <button id="filmClose" title="Phím Esc">Đánh thử</button>
     </div>
   </section>
 
@@ -217,6 +245,7 @@
   </section>
 
   <div id="cutLabel" class="tag" hidden></div>
+  <div id="ballTags" aria-hidden="true" hidden></div>
   <div id="toast" role="status"></div>
   <div id="hint"></div>
 
@@ -616,6 +645,7 @@
       </fieldset>
       </details>
       <button class="primary" value="start" autofocus>Bắt đầu</button>
+      <a class="lessonsLink" href="/bai-hoc/chay-dan/">Tập chạy đạn, có video từng thế</a>
       <a class="lessonsLink" href="/#bai-hoc">Hoặc học theo bài có chấm điểm</a>
     </form>
   </dialog>

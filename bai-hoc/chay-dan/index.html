@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0e1116">
+  <meta name="version" content="dev">
+  <!-- Watches the page load: a file that fails, code that throws, a wait that gets long. Inline and the same on every page,
+       so that it works when nothing else does; tests/page.test.js compares the copies. -->
+  <script id="guard">
+    (function () {
+      var version = document.querySelector('meta[name="version"]').content;
+      var over = false, failed = false, waited = 0, last = 0, full = 0;
+      var $ = function (id) { return document.getElementById(id); };
+      var MESSAGE = {
+        file: 'Có file chưa tải được. Kiểm tra mạng rồi tải lại trang nhé.',
+        code: 'Trang gặp lỗi khi mở. Tải lại trang nhé.',
+        slow: 'Tải quá lâu. Kiểm tra mạng rồi tải lại trang nhé.',
+        webgl: 'Trình duyệt này chưa bật được hình 3D. Bật tăng tốc đồ họa (tăng tốc phần cứng) trong cài đặt trình duyệt, hoặc mở bằng trình duyệt khác.'
+      };
+      function show(text, help) {
+        var box = $('boot');
+        if (!box) return;
+        box.hidden = false;
+        $('bootText').textContent = text;
+        if (help) $('bootHelp').hidden = false;
+      }
+      function report(why, text) {
+        failed = true;
+        show(text || MESSAGE[why], true);
+        if ($('boot')) $('boot').classList.add('failed');
+      }
+      // A page kept from before an update asks for files that are gone: fetch the new page, once.
+      function newer(otherwise) {
+        try {
+          if (sessionStorage.getItem('bida.reload') === version) return otherwise();
+          fetch(location.href, { cache: 'reload' }).then(function (r) { return r.text(); }).then(function (t) {
+            var m = t.match(/name="version" content="([^"]+)"/);
+            if (!m || m[1] === version) return otherwise();
+            sessionStorage.setItem('bida.reload', version);
+            location.reload();
+          }).catch(otherwise);
+        } catch (e) { otherwise(); }
+      }
+      window.__load = {
+        /** The page is up; from here on it reports its own trouble. @returns false when something it needs has failed */
+        done: function () { if (failed) return false; over = true; clearInterval(timer); return true; },
+        /** @param why file | code | slow | webgl @param text said instead of the usual sentence */
+        fail: function (why, text) {
+          if (over || failed) return;
+          failed = true;
+          if (why === 'file' || why === 'code') newer(function () { report(why, text); }); else report(why, text);
+        }
+      };
+      addEventListener('error', function (e) {
+        var t = e.target;
+        if (t && (t.tagName === 'SCRIPT' || (t.tagName === 'LINK' && t.rel === 'stylesheet'))) window.__load.fail('file');
+        else if (e.filename && e.filename.indexOf(location.origin + '/') === 0) window.__load.fail('code'); // not what an extension throws
+      }, true);
+      var timer = setInterval(function () {
+        if (document.hidden || over || failed) return;
+        waited += 0.2;
+        var bar = $('bootBar'), text = '';
+        if (bar && document.readyState !== 'loading') {
+          full = full || document.querySelectorAll('link[rel="modulepreload"], link[rel="preload"], link[rel="stylesheet"]').length;
+          var got = performance.getEntriesByType('resource').filter(function (r) { return /\.(js|css|bin)$/.test(r.name); }).length;
+          var share = Math.min(1, got / full), percent = Math.round(share * 100) + '%';
+          if (share > last) { last = share; waited = Math.min(waited, 8); }
+          bar.style.width = percent;
+          text = share < 1 ? (waited > 12 ? 'Mạng đang chậm, vẫn đang tải… ' : 'Đang tải game… ') + percent : waited > 12 ? 'Máy dựng bàn hơi lâu, chờ thêm chút nhé…' : 'Đang dựng bàn…';
+        }
+        if (waited > 40 || (waited > 12 && !bar)) text = last < 1 ? MESSAGE.slow : 'Máy này dựng bàn quá lâu. Đóng bớt thẻ và ứng dụng khác rồi tải lại trang nhé.';
+        if (text) show(text, waited > 12);
+      }, 200);
+    })();
+  </script>
+  <style>html { background: #0e1116; }</style>
+  <link rel="icon" href="/assets/icon/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/icon/icon-180.png">
+  <link rel="manifest" href="/assets/icon/app.json">
+  <title>Chạy đạn · Bida 3D Pro</title>
+  <meta name="description" content="Bài tập chạy đạn bida lỗ trên bàn 3D: để lại thế khó hoặc làm đui đối thủ. Thế nào cũng có video mô phỏng, đánh xong được chấm ngay.">
+  <link rel="stylesheet" href="/css/tokens.css">
+  <link rel="stylesheet" href="/css/site.css">
+</head>
+<body class="site">
+  <a class="skip" href="#main">Bỏ qua tới nội dung</a>
+
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="/">Bida 3D<span>Pro</span></a>
+      <nav class="site-nav" aria-label="Điều hướng chính">
+        <a href="/#bai-hoc">Bài học</a>
+        <a href="/bai-hoc/chay-dan/" aria-current="page">Chạy đạn</a>
+        <a href="/gia-lap/">Chơi</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="wrap">
+    <section class="drills-head" aria-labelledby="title">
+      <h1 id="title">Chạy đạn</h1>
+      <p class="lead">Chưa ăn được thì đừng để lại bàn dễ. Mỗi bài là một thế bi: xem video mô phỏng, rồi tự đánh và được chấm ngay.</p>
+      <dl class="grades">
+        <div><dt class="kho">Khó</dt><dd>Đạt. Đối thủ còn thấy bi, nhưng người chơi khá cũng ăn được dưới 1/4 số lần.</dd></div>
+        <div><dt class="dui">Đui</dt><dd>Đẹp nhất. Bi cái không còn đường thẳng nào tới bi đối thủ phải đánh.</dd></div>
+      </dl>
+      <div class="actions"><a class="btn primary" id="go" href="/gia-lap/" hidden></a></div>
+      <p class="progress-line" id="progressLine" hidden></p>
+    </section>
+
+    <div class="drill-filter" id="filter" role="group" aria-label="Lọc theo mức" hidden>
+      <button type="button" class="btn" data-level="0" aria-pressed="true">Tất cả</button>
+      <button type="button" class="btn" data-level="1" aria-pressed="false">Dễ</button>
+      <button type="button" class="btn" data-level="2" aria-pressed="false">Vừa</button>
+      <button type="button" class="btn" data-level="3" aria-pressed="false">Nâng cao</button>
+      <button type="button" class="btn" data-level="left" aria-pressed="false">Chưa xong</button>
+    </div>
+
+    <div id="drills" aria-busy="true">
+      <div id="boot" class="state" role="alert" hidden>
+        <p id="bootText"></p>
+        <div id="bootHelp" hidden><button class="btn" type="button" onclick="location.reload()">Tải lại</button></div>
+      </div>
+      <noscript><p>Trang này cần JavaScript. Bật JavaScript trong trình duyệt rồi tải lại nhé.</p></noscript>
+      <div class="drill-grid skeleton" aria-label="Đang tải danh sách bài">
+        <span class="bar pic"></span><span class="bar pic"></span><span class="bar pic"></span><span class="bar pic"></span><span class="bar pic"></span><span class="bar pic"></span>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">Bida 3D Pro. Bàn tập mô phỏng; kết quả trên bàn thật còn tùy nỉ, băng và bi.</div>
+  </footer>
+
+  <script type="module" src="/js/site/drills-page.js"></script>
+</body>
+</html>

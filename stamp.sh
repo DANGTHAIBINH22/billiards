@@ -9,7 +9,7 @@ v=$(cd "$src" && find $parts -type f | LC_ALL=C sort | xargs sha256sum | sha256s
 mkdir -p "$out/v/$v"
 for d in $parts; do cp -R "$src/$d" "$out/v/$v/"; done
 cp -R "$src/assets" "$out/" # icons and pictures under their plain address, for bookmarks and home screens
-for page in index.html gia-lap/index.html bai-hoc/index.html; do
+for page in index.html gia-lap/index.html bai-hoc/index.html bai-hoc/chay-dan/index.html; do
   mkdir -p "$out/$(dirname "$page")"
   sed -E -e "s#\"/(js|css|vendor|assets)/#\"/v/$v/\1/#g" -e "s#<meta name=\"version\" content=\"dev\">#<meta name=\"version\" content=\"$v\">#" "$src/$page" > "$out/$page"
 done

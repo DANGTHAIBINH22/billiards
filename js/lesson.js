@@ -2,6 +2,7 @@
 // Reads only the engine's event log and the resting balls, so it runs the same in the browser and in tests.
 
 import { TABLE } from './physics.js';
+import { judgeSafety, targetsOf, touchingCue } from './safety.js';
 
 export const RAIL_NAMES = { top: 'trên', right: 'phải', bottom: 'dưới', left: 'trái' };
 export const POCKET_NAMES = ['góc dưới-trái', 'góc dưới-phải', 'góc trên-trái', 'góc trên-phải', 'giữa dưới', 'giữa trên'];
@@ -65,9 +66,14 @@ function checkZone(zone, balls) {
  * @param goal normalised scenario goal
  * @param events engine events of the whole shot
  * @param balls balls at rest after the shot
- * @returns {{ pass: boolean, checks: { key: string, ok: boolean, text: string }[] }}
+ * @param start balls before it: a safety is judged by what had to be hit first
+ * @returns {{ pass: boolean, checks: { key: string, ok: boolean, text: string }[] }} and for a safety its `level` and `leave`
  */
-export function evaluateGoal(goal, events, balls) {
+export function evaluateGoal(goal, events, balls, start = balls) {
+  if (goal.safety) {
+    const { kind, suit } = goal.safety;
+    return judgeSafety({ kind, group: suit }, events, balls, { legal: targetsOf(kind, suit, start), touching: touchingCue(start) });
+  }
   const checks = [];
   for (const want of goal.pot || []) checks.push(checkPot(want, events));
   if (goal.firstContact != null) checks.push(checkFirstContact(goal.firstContact, events));

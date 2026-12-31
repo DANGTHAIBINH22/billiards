@@ -85,6 +85,7 @@ function normalizeBalls(raw) {
 }
 
 const RAILS = ['top', 'right', 'bottom', 'left'];
+const SUITS = ['solid', 'stripe'];
 function normalizeGoal(raw, balls) {
   if (raw == null) return null;
   if (typeof raw !== 'object') fail('Mục tiêu không hợp lệ');
@@ -119,7 +120,12 @@ function normalizeGoal(raw, balls) {
     if (!Array.isArray(raw.railsFirst) || !raw.railsFirst.length || raw.railsFirst.length > 5 || raw.railsFirst.some((r) => !RAILS.includes(r))) fail('Thứ tự băng không hợp lệ');
     goal.railsFirst = [...raw.railsFirst];
   }
-  if (!goal.pot && goal.firstContact == null && !goal.cueZone && goal.cueRails == null && !goal.railsFirst) fail('Mục tiêu trống');
+  if (raw.safety != null) {
+    const { kind, suit } = typeof raw.safety === 'object' ? raw.safety : {};
+    if (![8, 9, 10].includes(kind) || (kind === 8 && !SUITS.includes(suit))) fail('Mục tiêu chạy đạn không hợp lệ');
+    goal.safety = kind === 8 ? { kind, suit } : { kind };
+  }
+  if (!goal.pot && goal.firstContact == null && !goal.cueZone && goal.cueRails == null && !goal.railsFirst && !goal.safety) fail('Mục tiêu trống');
   return goal;
 }
 

@@ -47,18 +47,19 @@ export function byGroup(lessons) {
   return groups;
 }
 
-export async function loadCatalog(fetchImpl = fetch) {
+/** A file of the lessons folder. @param what the player is told could not be had */
+export async function loadJson(path, what, fetchImpl = fetch) {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), TIMEOUT);
-  let index;
   try {
-    const res = await fetchImpl(new URL('../../lessons/index.json', import.meta.url).href, { signal: ctl.signal });
+    const res = await fetchImpl(new URL(`../../lessons/${path}`, import.meta.url).href, { signal: ctl.signal });
     if (!res.ok) throw new Error('http');
-    index = await res.json();
+    return await res.json();
   } catch (err) {
-    throw new Error(err.name === 'AbortError' ? 'Tải danh mục bài học quá lâu' : 'Không tải được danh mục bài học');
+    throw new Error(err.name === 'AbortError' ? `Tải ${what} quá lâu` : `Không tải được ${what}`);
   } finally {
     clearTimeout(timer);
   }
-  return flatten(index);
 }
+
+export const loadCatalog = async (fetchImpl = fetch) => flatten(await loadJson('index.json', 'danh mục bài học', fetchImpl));

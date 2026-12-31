@@ -21,3 +21,4 @@
 | T-017 | [Chân thật hơn, giao diện gọn, chạy mượt để bán được](T-017_2026-12-31_chan-that-gon-va-muot.md) | Done | 2026-12-31 |
 | T-018 | [Máy làm đối thủ, bốn mức](T-018_2026-12-31_may-doi-thu.md) | Done | 2026-12-31 |
 | T-019 | [Vị trí mắt chuẩn khi ngắm](T-019_2026-12-31_vi-tri-mat-chuan.md) | Done | 2026-12-31 |
+| T-020 | [Chạy đạn, 66 thế có video mô phỏng](T-020_2026-12-31_chay-dan.md) | Chờ duyệt lên trang | 2026-12-31 |
