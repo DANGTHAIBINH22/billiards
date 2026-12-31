@@ -417,6 +417,7 @@
     <button id="raiseToggle" aria-expanded="false" aria-controls="raiseMini" title="Phím E và Q">Dựng cơ <output id="raiseMiniOut"></output></button>
     <button id="liftToggle" aria-expanded="false" aria-controls="liftMini" title="Phím mũi tên lên và xuống">Cầu tay <output id="liftMiniOut"></output></button>
     <button id="eyeToggle" aria-expanded="false" aria-controls="eyeMini" title="Shift với phím mũi tên lên và xuống">Mắt <output id="eyeMiniOut"></output></button>
+    <button id="eyeReset" title="Phím 0" hidden>Mắt<br>chuẩn</button>
     <input id="liftMini" type="range" min="-14" max="14" step="1" aria-label="Cầu tay cao hay thấp, cơ giữ nguyên độ dốc" hidden>
     <input id="raiseMini" type="range" min="2" max="85" step="1" aria-label="Độ dựng cơ: dưới cùng là tự động" hidden>
     <input id="eyeMini" type="range" min="0" max="1" step="0.01" aria-label="Mắt cao hay thấp: dưới cùng là cúi sát cơ" hidden>
@@ -522,6 +523,7 @@
         <input id="sensitivity" name="sensitivity" type="range" min="0.4" max="2.5" step="0.1">
         <label class="stack" for="fov">Độ rộng góc nhìn <output id="fovOut"></output></label>
         <input id="fov" name="fov" type="range" min="28" max="60" step="1">
+        <button type="button" id="eyeResetSet" title="Phím 0">Đưa mắt về vị trí chuẩn</button>
         <label><input type="checkbox" name="ghost"> Bi cái trong suốt khi cúi (khi bật trợ giúp)</label>
       </fieldset>
       <fieldset>

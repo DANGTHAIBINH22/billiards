@@ -18,7 +18,7 @@ Khi đứng thì W S, lăn chuột và thanh Xa/Gần vẫn chạy. Khi cúi ng�
 | Cầu tay cao, thấp | ↑ ↓, nút "Cầu tay" | Nút "Cầu tay" |
 | Dựng cơ | Q E, nút "Dựng cơ" | Nút "Dựng cơ" |
 
-- Khi cúi, mắt cách bi cái từ 42 cm tới 1,3 m (`REACH`), mặc định vẫn 66 cm. Mức đã chọn được nhớ (`settings.reach`), như độ cúi.
+- Khi cúi, mắt cách bi cái từ 42 cm tới 1,3 m (`REACH`), mặc định vẫn 66 cm (72 cm từ T-019). Mức đã chọn được nhớ (`settings.reach`), như độ cúi.
 - Lùi ra khi cơ dốc thì đầu phải lên theo cơ. Cơ dựng từ 44° thì chỉ có một chỗ đứng cạnh cơ, thanh Xa/Gần ẩn đi.
 - Lại gần sát thì khung hình ưu tiên bi cái, rồi tới bi cần ngắm, rồi tới bàn tay.
 - Bộ gõ tiếng Việt (EVKey trên Mac) nhả phím ngay nên giữ W không ăn: nay mỗi lần gõ W hoặc S là một bước 5 cm (đứng: 10 cm).

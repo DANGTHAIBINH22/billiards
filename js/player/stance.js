@@ -8,7 +8,9 @@ const DEG = Math.PI / 180;
 // lead: how far beyond the cue ball the eye looks, on the shot line.
 // Down on the cue the head goes closer to the ball or further back over the butt: m from the cue ball. At 'near' it is still
 // behind the bridge hand, at 'far' still over the cue, which is 1.45 m long.
-export const REACH = { near: 0.42, usual: 0.66, far: 1.3 };
+// 'usual' is measured on real players: 0.68, 0.71, 0.73 and 0.75 m (T-019). It is what makes an overlap look as it does at a
+// table: the nearer the eye, the wider the cue ball looks against the object ball, and the thinner a player hits.
+export const REACH = { near: 0.42, usual: 0.72, far: 1.3 };
 const STANCES = {
   down: { lead: 0.15 },
   standing: { height: 0.77, back: 1.25, lead: 0.45 },
@@ -25,7 +27,9 @@ const STANDING_ROOM = 0.12; // m between the cue's axis and the eye while standi
 // Eye height when down, for crouch 0 (as low as anyone gets) and 1 (hardly bent).
 const LOWEST = 0.11;
 const HIGHEST = 0.46;
-export const DEFAULT_CROUCH = 0.25;
+export const DEFAULT_CROUCH = 0.21; // 13 cm over the cue: between a chin on it (10) and an upright pool stance (16), see T-019
+/** Eye of the aiming view ("Ngắm má"): the same distance, as low as a chin on the cue allows. m from the cue ball, m above the cloth */
+export const CHEEK_EYE = Object.freeze({ dist: REACH.usual, h: 0.15 });
 // Least room between the cue's axis and the eye, by slope of the cue: head tilted down to a level cue, further off over
 // a rail (10 cm on video), further still when the bridge hand is raised over a ball.
 const HEAD_ROOM = [[4.5 * DEG, 0.06], [12 * DEG, 0.09], [20 * DEG, 0.12]];

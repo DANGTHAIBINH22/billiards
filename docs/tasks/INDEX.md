@@ -20,3 +20,4 @@
 | T-016 | [Tự nhắm bi nhỏ nhất, soát lại luật thi đấu](T-016_2026-12-31_tu-nham-bi-nho-nhat-va-luat-thi-dau.md) | Done | 2026-12-31 |
 | T-017 | [Chân thật hơn, giao diện gọn, chạy mượt để bán được](T-017_2026-12-31_chan-that-gon-va-muot.md) | Done | 2026-12-31 |
 | T-018 | [Máy làm đối thủ, bốn mức](T-018_2026-12-31_may-doi-thu.md) | Done | 2026-12-31 |
+| T-019 | [Vị trí mắt chuẩn khi ngắm](T-019_2026-12-31_vi-tri-mat-chuan.md) | Chờ đưa lên trang thật | 2026-12-31 |

@@ -522,6 +522,7 @@ body.replay #tipBox, body.replay #poseToggle { display: none; }
   body:has(#walkPad:not([hidden])) #poseToggle { display: none !important; }
 }
 @media (max-height: 500px) {
+  #raiseCard #eyeReset { position: absolute; right: calc(100% + 6px); bottom: 4px; width: 56px; background: var(--card); } /* a fourth button on top would reach the ones in the corner */
   #tipPad { width: 150px; height: 150px; }
   #tipBox { left: 8px; padding: 8px 14px; bottom: calc(6px + var(--bar-h, 0px)); }
   #tipBox .tipSide { width: 270px; gap: 6px; }

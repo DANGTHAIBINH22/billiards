@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SETTINGS_KEY, DEFAULT_SETTINGS, CHOICES, RANGES, loadSettings, saveSettings, normalizeSettings } from '../js/player/settings.js';
+import { SETTINGS_KEY, DEFAULT_SETTINGS, CHOICES, RANGES, eyeIsStandard, hasOldEye, loadSettings, saveSettings, normalizeSettings } from '../js/player/settings.js';
 
 function fakeStorage(initial = {}) {
   const data = { ...initial };
@@ -69,5 +69,27 @@ test('T-011: the lines on the cloth are drawn unless switched off', () => {
 
 test('T-014: the distance from the ball when down is kept, within reach', () => {
   assert.equal(normalizeSettings({}).reach, DEFAULT_SETTINGS.reach);
-  assert.deepEqual([normalizeSettings({ reach: 0.9 }).reach, normalizeSettings({ reach: 0 }).reach, normalizeSettings({ reach: 9 }).reach, normalizeSettings({ reach: 'x' }).reach], [0.9, 0.42, 1.3, 0.66]);
+  assert.deepEqual([normalizeSettings({ reach: 0.9 }).reach, normalizeSettings({ reach: 0 }).reach, normalizeSettings({ reach: 9 }).reach, normalizeSettings({ reach: 'x' }).reach], [0.9, 0.42, 1.3, 0.72]);
+});
+
+test('T-019: whoever played before the new standard eye gets it once, and keeps everything else', () => {
+  const before = { v: 1, bridge: 'closed', cloth: 'green', fov: 45, crouch: 0.25, reach: 0.66 };
+  const s = fakeStorage({ [SETTINGS_KEY]: JSON.stringify(before) });
+  assert.equal(hasOldEye(s), true);
+  const got = loadSettings(s);
+  assert.deepEqual([got.crouch, got.reach, got.bridge, got.cloth, got.fov], [DEFAULT_SETTINGS.crouch, DEFAULT_SETTINGS.reach, 'closed', 'green', 45]);
+  assert.equal(eyeIsStandard(got), true);
+  // From here on what the player chooses stays, the old position included.
+  got.reach = 0.66;
+  saveSettings(got, s);
+  assert.equal(hasOldEye(s), false);
+  assert.equal(loadSettings(s).reach, 0.66);
+  assert.equal(eyeIsStandard(loadSettings(s)), false);
+});
+
+test('T-019: a new player has the standard eye and nothing to be told', () => {
+  for (const s of [fakeStorage(), null, fakeStorage({ [SETTINGS_KEY]: '{broken' })]) {
+    assert.equal(hasOldEye(s), false);
+    assert.equal(eyeIsStandard(loadSettings(s)), true);
+  }
 });

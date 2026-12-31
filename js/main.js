@@ -25,9 +25,9 @@ import { DEFAULT_GEAR, SPREAD, ballSpeed, chalkAfter, cueSpec, gearFactor, gripL
 import { createGhost, createQSkills, loadScores, saveScore } from './solo.js';
 import { createStroke, powerFromSpeed, strayed, STROKE_PRESETS } from './player/stroke.js';
 import { createCharge } from './player/charge.js';
-import { REACH, STEP, WALK_IN } from './player/stance.js';
+import { CHEEK_EYE, REACH, STEP, WALK_IN } from './player/stance.js';
 import { gameKey, typedKey } from './keys.js';
-import { loadSettings, saveSettings } from './player/settings.js';
+import { DEFAULT_SETTINGS, EYE_KEYS, eyeIsStandard, hasOldEye, loadSettings, saveSettings } from './player/settings.js';
 import { LEVELS } from './rival/levels.js';
 import { createThinker } from './rival/rival.js';
 import { createFigure } from './rival/figure.js';
@@ -80,7 +80,7 @@ const state = {
   cheekSide: 1, // +1: object ball leaves to the left of the cue path
   aimBall: null,
   aimPocket: null, // { idx, angle } while the angle still comes from the pocket button
-  cheekCam: { dist: 0.85, h: 0.1 }, // eye on the aim line behind the cue ball
+  cheekCam: { ...CHEEK_EYE }, // eye on the aim line behind the cue ball, where a player's is
   events: [],
   watch: null, // follows the balls through a shot for the rules, see watchShot
   simT: 0,
@@ -99,6 +99,7 @@ const state = {
 // The jump cue is asked about all over: a view of `cue`.
 Object.defineProperty(state, 'jump', { get: () => state.cue === 'jump', set: (on) => { if (on !== state.jump) state.cue = on ? 'jump' : 'play'; } });
 
+let eyeMoved = hasOldEye(); // the player comes back to a new standard position of the eye and has not been told
 const settings = loadSettings();
 /** The player's own playing cue. A lesson is played with the standard one, or its model shot would not fit everyone, and so does the computer. */
 const gear = () => (state.lesson || state.turn ? DEFAULT_GEAR : settings);
@@ -445,12 +446,15 @@ function updateCheekCamera(dt) {
   if (!angleLocked() && state.phase !== 'modal') Object.assign(anchor, { x: state.balls[0].x, y: state.balls[0].y });
   const c = anchor;
   const d = new THREE.Vector3(Math.cos(state.shot.angle), 0, -Math.sin(state.shot.angle));
-  // Eye on the aim line, just above the cue ball, looking at the object ball's depth: the cue ball overlaps it like in real life.
+  // Eye on the aim line where a player has it, looking at the object ball's depth: the cue ball overlaps it like in real life.
   if (state.phase === 'aim') {
     const t = cheekTarget();
     const along = t ? Math.max(0.3, (t.x - c.x) * Math.cos(state.shot.angle) + (t.y - c.y) * Math.sin(state.shot.angle)) : 0.8;
-    camGoal.pos.set(c.x, 0, -c.y).addScaledVector(d, -state.cheekCam.dist).setY(state.cheekCam.h);
-    camGoal.look.set(c.x, R, -c.y).addScaledVector(d, along);
+    const { dist, h } = state.cheekCam;
+    camGoal.pos.set(c.x, 0, -c.y).addScaledVector(d, -dist).setY(h);
+    // Look between the two balls: with the object ball far off the cue ball would sink behind the play bar.
+    const down = (Math.atan2(h - R, dist) + Math.atan2(h - R, dist + along)) / 2;
+    camGoal.look.set(c.x, 0, -c.y).addScaledVector(d, along).setY(h - (dist + along) * Math.tan(down));
   }
   const k = 1 - Math.exp(-dt * 25); // direct manipulation must not lag
   camera.position.lerp(camGoal.pos, k);
@@ -803,7 +807,8 @@ function drawMasseAim() {
 
 /**
  * Ruler across the object ball (seen from the eye on the aim line): ticks at 0, 1/4 .. 1 of its width measured from
- * the edge nearest the cue path. The cue ball's far edge sits on the tick equal to the thickness.
+ * the edge nearest the cue path. The ghost ball's far edge sits on the tick equal to the thickness; the cue ball itself, being
+ * nearer to the eye, covers more of the object ball than it will hit, as it does at a table.
  */
 function drawCheekRuler(info) {
   const c = state.balls[0];
@@ -1728,8 +1733,24 @@ function changeStance(stance, instant = false) {
     body.walkFrom(poseOf(camera), instant || reducedMotion.matches);
     if (!instant && reducedMotion.matches) fadeIn();
   }
+  if (stance === 'down' && eyeMoved) {
+    eyeMoved = false;
+    saveSettings(settings);
+    toast('Mắt đã về vị trí chuẩn mới. Muốn khác thì chỉnh xa gần, cao thấp như trước', 5000);
+  }
   applyCueGhost();
   syncPlayBar();
+}
+
+/** The eye back to where a player has it, in the player's view as in the aiming view. */
+function resetEye() {
+  Object.assign(state.cheekCam, CHEEK_EYE);
+  for (const key of EYE_KEYS) settings[key] = DEFAULT_SETTINGS[key];
+  saveSettings(settings);
+  if (state.stance === 'standing') state.away = STEP.usual;
+  syncSettings();
+  syncPlayBar();
+  toast('Mắt về vị trí chuẩn', 1500);
 }
 
 /** Lower the head over the cue (-) or raise it (+). The level is kept for the next shots; a steep cue only blocks it. */
@@ -2023,6 +2044,7 @@ function syncPlayBar() {
   $('poseToggle').setAttribute('aria-expanded', String(document.body.classList.contains('pose-open')));
   $('raiseToggle').hidden = state.jump; // the jump cue has its own slider
   $('eyeToggle').hidden = !down || body.crouchLimit(settings.reach) >= 1;
+  syncEyeReset();
   const open = unfolded && $(`${unfolded}Toggle`).hidden ? null : unfolded;
   for (const id of ['lift', 'raise', 'eye']) {
     $(`${id}Mini`).hidden = open !== id;
@@ -2077,11 +2099,11 @@ const HELP = {
   touch: [
     ['Ngắm', [['Kéo trên màn hình', 'xoay hướng ngắm'], ['Chạm vào một bi', 'ngắm thẳng bi đó'], ['Cúi xuống, kéo ngang', 'chỉnh thật nhỏ'], ['Chụm hai ngón', 'xa, gần']]],
     ['Đánh', [['Bắn', 'đánh với lực trên thanh'], ['Cúi xuống, kéo về rồi đẩy tới', 'tự ra cơ, lực theo tay'], ['Bi trắng nhỏ trên thanh', 'chọn điểm chạm: cule, trô, phê']]],
-    ['Bàn', [['Ấn giữ bi cái', 'nhấc và đặt bi khi được phép'], ['Nhìn trên', 'xem cả bàn, bấm lần nữa để quay lại'], ['Tư thế', 'xa gần, cầu tay cao thấp, dựng cơ, mắt'], ['Điều khiển', 'góc nhìn, mức trợ giúp, xếp bi']]],
+    ['Bàn', [['Ấn giữ bi cái', 'nhấc và đặt bi khi được phép'], ['Nhìn trên', 'xem cả bàn, bấm lần nữa để quay lại'], ['Tư thế', 'xa gần, cầu tay cao thấp, dựng cơ, mắt'], ['Mắt chuẩn', 'đưa mắt về vị trí chuẩn, hiện khi bạn đã chỉnh khác'], ['Điều khiển', 'góc nhìn, mức trợ giúp, xếp bi']]],
   ],
   keys: [
     ['Ngắm', [['Kéo chuột', 'xoay hướng ngắm'], ['← →', 'chỉnh 0,1°, thêm Shift: 1°'], ['A D', 'xoay đều'], ['C', 'cúi xuống, đứng dậy'], ['W S, lăn chuột', 'lại gần, lùi ra'], ['V', 'đi quanh bàn']]],
-    ['Đánh', [['Space', 'bắn với lực trên thanh'], ['Kéo về rồi đẩy tới khi cúi, hoặc giữ F', 'tự ra cơ, lực theo tay'], ['↑ ↓', 'cầu tay cao, thấp'], ['Shift ↑ ↓', 'mắt cao, thấp'], ['Q E', 'hạ, dựng cơ (massé)'], ['B', 'cầu hở, cầu khép'], ['X', 'bôi lơ']]],
+    ['Đánh', [['Space', 'bắn với lực trên thanh'], ['Kéo về rồi đẩy tới khi cúi, hoặc giữ F', 'tự ra cơ, lực theo tay'], ['↑ ↓', 'cầu tay cao, thấp'], ['Shift ↑ ↓', 'mắt cao, thấp'], ['0', 'mắt về vị trí chuẩn'], ['Q E', 'hạ, dựng cơ (massé)'], ['B', 'cầu hở, cầu khép'], ['X', 'bôi lơ']]],
     ['Xem', [['1 2 3 4 5', 'toàn bàn, từ trên, cúi, đứng, ngắm má'], ['R', 'xem lại cú vừa đánh'], ['Z', 'đánh lại cú vừa đánh'], ['L', 'đổi mức trợ giúp'], ['G M T', 'hiện góc, hiện má bi, kéo má bi']]],
   ],
 };
@@ -2170,6 +2192,11 @@ function gearNote() {
   return `Cơ này: phê hết cỡ thì bi cái bạt ${vi(Math.abs(Math.atan2(b.vy, b.vx)) * DEG)}°, bi đi ${vi(100 * gearFactor('play', settings))}% tốc độ so với cơ chuẩn. Tẩy mềm hay cứng không làm đổi lượng xoáy.`;
 }
 
+/** The way back is offered where the eye is set, and only to who has moved it. */
+const syncEyeReset = () => { $('eyeReset').hidden = state.stance !== 'down' || body.beside || eyeIsStandard(settings); };
+$('eyeReset').addEventListener('click', resetEye);
+$('eyeResetSet').addEventListener('click', resetEye);
+
 const settingsForm = $('settingsForm');
 function syncSettings() {
   for (const field of settingsForm.elements) {
@@ -2181,6 +2208,7 @@ function syncSettings() {
   $('hurry').setAttribute('aria-pressed', String(settings.rivalFast));
   $('gearNote').textContent = gearNote();
   $('fovOut').textContent = `${Math.round(settings.fov)}°`;
+  syncEyeReset();
   $('sensitivityOut').textContent = `${comma(settings.sensitivity.toFixed(1))}×`;
   $('volumeOut').textContent = `${Math.round(settings.volume * 100)}%`;
   for (const b of document.querySelectorAll('.muteBtn')) {
@@ -2267,6 +2295,7 @@ addEventListener('keydown', (e) => {
   else if (code === 'KeyR') { if (recorder.last()) startReplay(); else toast('Chưa có cú đánh nào để xem lại', 1800); }
   else if (code === 'KeyZ') retakeShot();
   else if (code === 'Digit2') toggleTop();
+  else if (code === 'Digit0') { if (state.phase === 'aim') resetEye(); }
   else if (code === STROKE_KEY) {
     if (state.view !== 'player') return;
     if (state.stance !== 'down') changeStance('down');

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { eyeFor, blendStance, carriesCue, crouchLimit, headAt, nearLimit, REACH, STEP, WALK_IN, STANCE_FOV } from '../js/player/stance.js';
+import { CHEEK_EYE, DEFAULT_CROUCH, eyeFor, blendStance, carriesCue, crouchLimit, headAt, nearLimit, REACH, STEP, WALK_IN, STANCE_FOV } from '../js/player/stance.js';
 import { cueElevation, naturalTip, railDistance } from '../js/player/cue-pose.js';
 import { chooseBridge, modelOf, posture } from '../js/hand/bridge.js';
 import { armRods, sleeveRods, rodDist, palmRods } from '../js/hand/rig.js';
@@ -178,7 +178,7 @@ test('T-010.AC1: with room to bend, the eye gets nearly level with the cue and s
   assert.ok(lookDown(eye, balls[0]) <= 8, `${lookDown(eye, balls[0])} deg`);
   // Straight behind the cue ball is the worst case. Line over its top, against the object ball's own upper and lower edge.
   const edge = (x, sign) => Math.atan2(R - eye.pos[2], x - eye.pos[0]) + sign * Math.asin(R / Math.hypot(x - eye.pos[0], R - eye.pos[2]));
-  for (const [x, share] of [[0.5, 0.7], [0.7, 1], [1, 1], [2, 1]]) {
+  for (const [x, share] of [[0.5, 0.65], [0.7, 0.95], [1, 1], [2, 1]]) {
     const seen = (edge(x, 1) - Math.max(edge(0, 1), edge(x, -1))) / (edge(x, 1) - edge(x, -1));
     assert.ok(seen >= share - 1e-9, `${x} m away ${(100 * seen).toFixed(0)}% of the ball shows`);
     for (const aspect of Object.values(SCREENS)) inFrame(eyeFor('down', balls[0], 0, { elev: slope, crouch: 0, aspect }), [x, 0, R], aspect, `${x} m`);
@@ -336,4 +336,45 @@ test('T-014.AC3: going back over a sloping cue the head rises with it, without a
   }
   assert.ok(headAt(12 / DEG, 0, REACH.far).z > headAt(12 / DEG, 0, REACH.near).z + 0.15);
   assert.ok(crouchLimit(12 / DEG, REACH.far) > crouchLimit(12 / DEG, REACH.near));
+});
+
+// ---------- T-019: the standard position of the eye ----------
+// Real players down on a shot (docs/tasks/T-019): m from the cue ball to the eye, m from the cue's axis up to it where known.
+const PLAYERS = [{ back: 0.68, over: 0.16 }, { back: 0.71 }, { back: 0.73, over: 0.1 }, { back: 0.75, over: 0.1 }];
+
+/** Share of the object ball's width that the cue ball covers in the picture, for a cut of `cut` rad with `gap` m between ball centres. */
+function overlapSeen({ pos }, cue, cut, gap) {
+  const edges = (p) => {
+    const far = Math.hypot(p.x - pos[0], p.y - pos[1]);
+    const mid = Math.atan2(p.y - pos[1], p.x - pos[0]);
+    return [mid - Math.asin(R / far), mid + Math.asin(R / far)];
+  };
+  const side = 2 * R * Math.sin(cut);
+  const [lo, hi] = edges({ x: cue.x + Math.sqrt(gap * gap - side * side), y: cue.y + side });
+  return (edges(cue)[1] - lo) / (hi - lo);
+}
+const CUE = { x: 0, y: 0 };
+const eyeBack = (back) => ({ pos: [-back, 0, 0.2] });
+
+test('T-019: the eye is where real players have it, over the middle of the cue', () => {
+  const elev = 2 / DEG;
+  const { pos } = eyeFor('down', CUE, 0, { elev });
+  const mean = PLAYERS.reduce((sum, p) => sum + p.back, 0) / PLAYERS.length;
+  assert.ok(Math.abs(-pos[0] - mean) < 0.01, `${-pos[0]} m back, players ${mean}`);
+  assert.ok(Math.abs(pos[1]) < 1e-12);
+  const over = pos[2] - (R - pos[0] * Math.tan(elev));
+  assert.ok(over >= 0.1 && over <= 0.16, `${over} m over the cue`);
+  assert.equal(headAt(elev).z, headAt(elev, DEFAULT_CROUCH, REACH.usual).z);
+});
+
+test('T-019: every aiming view shows the overlap a player sees at a table', () => {
+  const views = { down: eyeFor('down', CUE, 0, { elev: 2 / DEG }), cheek: eyeBack(CHEEK_EYE.dist) };
+  for (const [name, eye] of Object.entries(views)) for (const cut of [10, 20, 30, 45, 60]) for (const gap of [0.3, 0.6, 1, 1.5]) {
+    const seen = overlapSeen(eye, CUE, cut / DEG, gap);
+    const real = PLAYERS.map((p) => overlapSeen(eyeBack(p.back), CUE, cut / DEG, gap));
+    assert.ok(seen <= Math.max(...real) && seen >= Math.min(...real), `${name}, ${cut} deg at ${gap} m: ${seen.toFixed(3)}, players ${real.map((x) => x.toFixed(3))}`);
+  }
+  // Where the eye was before: outside what any of them sees, thicker when down and thinner in the aiming view.
+  assert.ok(overlapSeen(eyeBack(0.66), CUE, 30 / DEG, 1) > overlapSeen(eyeBack(0.68), CUE, 30 / DEG, 1));
+  assert.ok(overlapSeen(eyeBack(0.85), CUE, 30 / DEG, 1) < overlapSeen(eyeBack(0.75), CUE, 30 / DEG, 1));
 });
