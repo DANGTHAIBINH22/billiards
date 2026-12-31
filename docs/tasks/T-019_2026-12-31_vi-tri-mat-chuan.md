@@ -2,7 +2,7 @@
 
 | Status | Quy mô | Ngày tạo | Cập nhật | Liên quan |
 |---|---|---|---|---|
-| Xong, chờ duyệt đưa lên trang thật | S | 2026-12-31 | 2026-12-31 | T-008, T-010, T-014 |
+| Done, lên trang thật 2026-12-31 12:46 | S | 2026-12-31 | 2026-12-31 | T-008, T-010, T-014 |
 
 ## 1. Bối cảnh
 Người chơi báo: "hiện tại vị trí hiện tại mặc định tôi thấy ngắm má chưa chuẩn so với thực tế tôi chơi tôi thấy bị mỏng", và muốn một vị trí mặc định chuẩn dựa trên tài liệu, dữ liệu.
