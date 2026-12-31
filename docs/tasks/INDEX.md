@@ -22,4 +22,4 @@
 | T-018 | [Máy làm đối thủ, bốn mức](T-018_2026-12-31_may-doi-thu.md) | Done | 2026-12-31 |
 | T-019 | [Vị trí mắt chuẩn khi ngắm](T-019_2026-12-31_vi-tri-mat-chuan.md) | Done | 2026-12-31 |
 | T-020 | [Chạy đạn, 66 thế có video mô phỏng](T-020_2026-12-31_chay-dan.md) | Done | 2026-12-31 |
-| T-021 | [Chỉnh cầu tay thì đầu cơ đứng yên](T-021_2026-12-31_cau-tay-giu-dau-co.md) | Xong trên nhánh, chưa lên trang thật | 2026-12-31 |
+| T-021 | [Chỉnh cầu tay thì đầu cơ đứng yên](T-021_2026-12-31_cau-tay-giu-dau-co.md) | Done | 2026-12-31 |

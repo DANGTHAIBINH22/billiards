@@ -2,7 +2,7 @@
 
 | Status | Quy mô | Ngày tạo | Cập nhật | Liên quan |
 |---|---|---|---|---|
-| Xong trên nhánh `cloud/cau-tay-giu-dau-co`, chưa lên trang thật | S | 2026-12-31 | 2026-12-31 | T-013 (thay mục 3), T-019, ADR-0004 |
+| Done, lên trang thật 2026-12-31 17:58 | S | 2026-12-31 | 2026-12-31 | T-013 (thay mục 3), T-019, ADR-0004 |
 
 ## 1. Bối cảnh
 Người chơi: "điều chỉnh lại phần cầu tay hiện tại đang bị dịch điểm cầu cơ đi theo. tôi muốn điểm đầu cơ đứng yên khi chỉnh cầu tay. nó tương tự như đốc cơ thôi. trường hợp điểm cơ k đứng yên được mới chỉnh theo cầu tay".
