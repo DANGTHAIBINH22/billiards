@@ -43,3 +43,9 @@ Hiểu là: cân = cân băng (bi mục tiêu đập băng rồi vào), đôn = 
 - `tests/call.test.js`: cú thẳng ở cả 6 lỗ, cân, đôn, kick, dọc băng, bi 8, chạy đạn, đều đánh trên engine thật. `tools/rival-league.mjs` báo lỗi nếu máy chỉ thừa hoặc quên chỉ.
 - Trình duyệt ở 1100×680, 390×844, 844×390: hai môn, chuột và chạm, chỉ rồi bỏ, đánh lại, đấu với máy. Không lỗi console.
 - Chưa thử trên iPhone thật.
+
+## 6. Gộp với bản đang chạy (2027-01-02)
+- Trang thật đã có thêm T-019 đợt hai (mắt ngang giữa cơ). Đã gộp vào nhánh này, không đụng nhau.
+- Toàn bộ test: 650 đạt. Trình duyệt ở 1100×680, 390×844, 844×390: chạy lại hết phần luật ở mục 5, không lỗi console.
+- Mắt lúc đứng ở 50% cây cơ, lúc cúi 47%, sau mỗi cú vẫn vậy, ở cả ba cỡ màn hình.
+- Vẫn chưa thử iPhone thật.
