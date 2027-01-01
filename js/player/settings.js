@@ -25,7 +25,7 @@ export const CHOICES = {
 
 /** The settings that say where the eye is when down on the shot. How wide the picture is does not change what overlaps what. */
 export const EYE_KEYS = ['crouch', 'reach'];
-const EYE_STANDARD = 2; // which standard position the stored eye belongs to; 2 = T-019
+const EYE_STANDARD = 3; // which standard position the stored eye belongs to; 3 = second round of T-019
 
 // fov: vertical degrees when down on the shot. crouch: 0 = lowest. reach: m from the cue ball to the eye when down. sensitivity: 1 = the stroke preset's own inputTop.
 export const RANGES = { fov: [28, 60], crouch: [0, 1], reach: [REACH.near, REACH.far], sensitivity: [0.4, 2.5], volume: [0, 1] };

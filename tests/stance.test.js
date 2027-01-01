@@ -75,8 +75,9 @@ test('the eye clears the rail and the cue from everywhere', () => {
 test('standing: higher, further back, whole length of the table ahead', () => {
   const c = { x: -0.6, y: 0 };
   const eye = eyeFor('standing', c, 0, { aspect: SCREENS.desktop });
-  assert.ok(Math.abs(eye.pos[2] - 0.77) < 1e-9);
-  assert.ok(c.x - eye.pos[0] > 0.78);
+  assert.ok(Math.abs(eye.pos[2] - 0.65) < 1e-9);
+  assert.ok(c.x - eye.pos[0] > REACH.usual);
+  assert.ok(Math.abs(eyeFor('standing', c, 0, { away: STEP.upright }).pos[2] - 0.77) < 1e-9, 'stepping back the player straightens up');
   inFrame(eye, [c.x, 0, R], SCREENS.desktop, 'cue ball');
   inFrame(eye, [TABLE.hx, 0, 0.05], SCREENS.desktop, 'far rail');
 });
@@ -284,7 +285,7 @@ test('T-012.R7: standing, the player steps in and back on the shot line and keep
 
 test('T-012.R7: the further back, the flatter the look along the line, which is what tells the hit', () => {
   const look = (away) => lookDown(eyeFor('standing', { x: 0, y: 0 }, 0, { away }), { x: 0, y: 0 });
-  assert.ok(look(STEP.near) > 55 && look(STEP.usual) < 33 && look(STEP.far) < 17);
+  assert.ok(look(STEP.near) > 55 && look(STEP.usual) < 40 && look(STEP.upright) < 33 && look(STEP.far) < 17);
 });
 
 test('T-012.R7: no stepping in on a steep cue; far enough back the cue is carried and no longer matters', () => {
@@ -292,12 +293,12 @@ test('T-012.R7: no stepping in on a steep cue; far enough back the cue is carrie
   for (const mirror of [false, true]) for (const deg of [35, 45, 60, 85]) {
     const elev = deg / DEG;
     const at = (away) => eyeFor('standing', c, 0, { elev, mirror, away });
-    assert.equal(nearLimit(elev), STEP.usual);
-    assert.deepEqual(at(STEP.near).pos, at(STEP.usual).pos);
+    assert.equal(nearLimit(elev), STEP.upright);
+    assert.deepEqual(at(STEP.near).pos, at(STEP.upright).pos);
     at(2).pos.forEach((v, i) => assert.ok(Math.abs(v - eyeFor('standing', c, 0, { away: 2 }).pos[i]) < 1e-9));
     // while the cue is still there the eye stays out of it, and the way back has no jumps
-    let last = at(STEP.usual).pos;
-    for (let away = STEP.usual; away <= STEP.far; away += 0.01) {
+    let last = at(STEP.upright).pos;
+    for (let away = STEP.upright; away <= STEP.far; away += 0.01) {
       const { pos } = at(away);
       if (!carriesCue(away)) assert.ok(fromCue(pos, elev) > 0.1, `${deg} deg, ${away.toFixed(2)} m: in the cue`);
       assert.ok(Math.hypot(...pos.map((v, i) => v - last[i])) < 0.06, `${deg} deg, ${away.toFixed(2)} m: jump`);
@@ -377,4 +378,28 @@ test('T-019: every aiming view shows the overlap a player sees at a table', () =
   // Where the eye was before: outside what any of them sees, thicker when down and thinner in the aiming view.
   assert.ok(overlapSeen(eyeBack(0.66), CUE, 30 / DEG, 1) > overlapSeen(eyeBack(0.68), CUE, 30 / DEG, 1));
   assert.ok(overlapSeen(eyeBack(0.85), CUE, 30 / DEG, 1) < overlapSeen(eyeBack(0.75), CUE, 30 / DEG, 1));
+});
+
+test('T-019: by default the eye is over the middle of the cue, standing as well as down', () => {
+  for (const aspect of [390 / 664, 844 / 340]) { // and a ball at the other end of the table is in sight
+    const q = project(eyeFor('standing', CUE, 0, { aspect }), [2, 0, R], aspect);
+    assert.ok(q.y < 0.75, `${q.y}`);
+  }
+  const [LENGTH, GAP, elev] = [1.45, 0.012, 2 / DEG]; // the cue as drawn, and the tip's distance from the ball at address
+  const share = (stance) => (-eyeFor(stance, CUE, 0, { elev }).pos[0] - R - GAP) / (LENGTH * Math.cos(elev));
+  for (const stance of ['standing', 'down']) assert.ok(Math.abs(share(stance) - 0.5) < 0.04, `${stance}: ${share(stance)}`);
+  assert.ok(Math.abs(share('standing') - 0.5) < 0.005);
+});
+
+test('T-019: stepping in and back while standing is smooth, and the cue ball stays above the play bar', () => {
+  for (const aspect of [390 / 664, 844 / 340, 1490 / 804]) {
+    let last = null;
+    for (let away = STEP.near; away <= STEP.far; away += 0.01) {
+      const eye = eyeFor('standing', CUE, 0, { elev: 2 / DEG, aspect, away });
+      const ball = project(eye, [0, 0, R], aspect);
+      if (away >= STEP.usual) assert.ok(ball.y > -0.4, `${away.toFixed(2)} m back: ${ball.y.toFixed(2)}`);
+      if (last) assert.ok(Math.abs(ball.y - last.y) < 0.03 && Math.hypot(...eye.pos.map((v, i) => v - last.pos[i])) < 0.02, `jump at ${away.toFixed(2)}`);
+      last = { y: ball.y, pos: eye.pos };
+    }
+  }
 });

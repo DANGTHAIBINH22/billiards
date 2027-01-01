@@ -1854,6 +1854,7 @@ function stepTo(want) {
   const least = body.nearLimit;
   if (want < least - 1e-3 && least > STEP.near) toast('Cơ đang dựng nên không bước vào gần hơn được', 1800);
   state.away = Math.max(least, Math.min(STEP.far, want));
+  syncEyeReset();
 }
 const tellBlocked = () => toast(body.elevation * DEG < 7 ? 'Đã cúi sát cơ' : `Cơ đang dốc ${Math.round(body.elevation * DEG)}° nên không cúi thấp hơn được`, 1800);
 
@@ -2267,7 +2268,10 @@ function gearNote() {
 }
 
 /** The way back is offered where the eye is set, and only to who has moved it. */
-const syncEyeReset = () => { $('eyeReset').hidden = state.stance !== 'down' || body.beside || eyeIsStandard(settings); };
+const syncEyeReset = () => {
+  const moved = state.stance === 'down' ? !body.beside && !eyeIsStandard(settings) : state.stance === 'standing' && Math.abs(distanceNow() - Math.max(STEP.usual, body.nearLimit)) > 0.02;
+  if ($('eyeReset').hidden === moved) $('eyeReset').hidden = !moved;
+};
 $('eyeReset').addEventListener('click', resetEye);
 $('eyeResetSet').addEventListener('click', resetEye);
 

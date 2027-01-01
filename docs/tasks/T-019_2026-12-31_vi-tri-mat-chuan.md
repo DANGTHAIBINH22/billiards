@@ -2,7 +2,7 @@
 
 | Status | Quy mô | Ngày tạo | Cập nhật | Liên quan |
 |---|---|---|---|---|
-| Done, lên trang thật 2026-12-31 12:47 | S | 2026-12-31 | 2026-12-31 | T-008, T-010, T-014 |
+| Đợt một lên trang thật 2026-12-31 12:47; đợt hai (mục 7) chờ duyệt | S | 2026-12-31 | 2027-01-01 | T-008, T-010, T-014 |
 
 ## 1. Bối cảnh
 Người chơi báo: "hiện tại vị trí hiện tại mặc định tôi thấy ngắm má chưa chuẩn so với thực tế tôi chơi tôi thấy bị mỏng", và muốn một vị trí mặc định chuẩn dựa trên tài liệu, dữ liệu.
@@ -79,3 +79,22 @@ Người có mắt ở 68 cm: 30° ở 1 m trước ra 31,5°, nay 27,3°. Ở 7
 Toàn bộ test: 501 đạt.
 
 **Chưa kiểm được:** iPhone thật; mắt của chính người chơi báo lỗi ở bàn thật cách bi bao nhiêu.
+
+## 7. Đợt hai (2027-01-01): mắt lúc đứng ngắm
+Người chơi báo: "khoảng cách mắt mặc định ở giữa cây gậy là bình thường tôi thấy vừa, nhưng trong game phải tận 2/3 cây gậy".
+
+Đo mắt nằm ngang chỗ nào của cơ (0% là đầu cơ, 100% là đuôi, cơ dài 145 cm), như nhau ở mọi cỡ màn hình:
+
+| Tư thế | Trước | Sau |
+|---|---|---|
+| Đứng ngắm (mở game và sau mỗi cú) | **83%**: 125 cm sau bi cái, cao 77 cm | **50%**: 76,5 cm sau bi cái, cao 65 cm |
+| Cúi | 47%: 72 cm, cao 18 cm | không đổi |
+
+Nguyên nhân: đợt đầu chỉ chỉnh tư thế cúi. Tư thế đứng, là hình thấy trước tiên ở mỗi cú, vẫn để mắt gần đuôi cơ. Nay người hơi rướn tới trên giữa cơ, đầu thấp xuống; lùi ra xa thì đứng thẳng dần, tới 125 cm là đúng như cũ.
+
+**Có làm mỏng lại không:** không. Lúc cúi không đổi nên bảng ở mục 5 giữ nguyên. Lúc đứng, phần bi mục tiêu thấy bị che gần với lúc cúi hơn: cắt 30°, bi cách 1 m là 81% trước, 95% sau, còn lúc cúi 117%. Hình ít đổi khi cúi xuống, nên ít bị kéo về phía mỏng hơn trước.
+
+- `js/player/stance.js`: `STEP.usual` 0,765 m (`STEP.upright` 1,25 m cho cơ dốc và khi lùi ra). Màn hình dọc nhìn gần hơn một chút để bi cái nằm trên thanh chơi.
+- "Mắt chuẩn" và phím 0 nay dùng được cả lúc đứng. Mắt lúc cúi đã lưu được đưa về chuẩn thêm một lần (`eye: 3`).
+- Kiểm: 639 test đạt; 390×664, 844×340, 1490×804; 13 bài học, xem lại, nhìn từ trên, ván với máy. Chưa thử iPhone thật.
+- Còn biết: điện thoại nằm ngang, bi mục tiêu cách khoảng 2 m nằm sau dòng hướng dẫn (dòng này chỉ hiện trong 6 cú đầu).

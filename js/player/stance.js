@@ -13,10 +13,16 @@ const DEG = Math.PI / 180;
 export const REACH = { near: 0.42, usual: 0.72, far: 1.3 };
 const STANCES = {
   down: { lead: 0.15 },
-  standing: { height: 0.77, back: 1.25, lead: 0.45 },
+  standing: {
+    // Leaning over the middle of the cue, where the eye is when down too: the player then drops straight down (T-019)
+    over: { back: 0.765, height: 0.65, lead: 0.355, tall: 0.22 }, // on a tall screen the lead is shorter: the bar reaches higher there
+    // and upright behind its butt
+    upright: { back: 1.25, height: 0.77, lead: 0.45 },
+    near: { lead: 0.3 }, // right over the cue ball: look on, or a far object ball leaves the picture
+  },
 };
 // Standing, the player steps in and back along the shot line to judge the hit: m from the cue ball.
-export const STEP = { near: 0.4, usual: STANCES.standing.back, far: 2.6 };
+export const STEP = { near: 0.4, usual: STANCES.standing.over.back, upright: STANCES.standing.upright.back, far: 2.6 };
 const CARRIED = 1.4; // from here on the cue would end in front of the player, so it is carried
 const LET_GO = 1.9; // and here it no longer has any say in where the head is
 const PORTRAIT_H_FOV = 35; // horizontal, where the vertical angle would leave too narrow a strip of table
@@ -95,7 +101,7 @@ export function headAt(elev, crouch = DEFAULT_CROUCH, reach = REACH.usual) {
 export const besideCue = (elev) => elev >= BESIDE[1];
 
 /** The nearest a standing player gets to the ball: beside a steep cue there is only one place to stand. */
-export const nearLimit = (elev) => (elev > BESIDE[0] ? STEP.usual : STEP.near);
+export const nearLimit = (elev) => (elev > BESIDE[0] ? STEP.upright : STEP.near);
 export const carriesCue = (away) => away > CARRIED;
 
 /**
@@ -113,9 +119,9 @@ export const carriesCue = (away) => away > CARRIED;
 export function eyeFor(stance, cue, angle, opts = {}) {
   const { elev = 0, away = STEP.usual } = opts;
   const eye = eyeAt(stance, cue, angle, opts);
-  if (stance !== 'standing' || away <= STEP.usual || elev <= 0) return eye;
+  if (stance !== 'standing' || away <= STEP.upright || elev <= 0) return eye;
   // Stepping back, the player leaves the place the cue asks for and gets onto the line behind the shot.
-  return blendStance(eye, eyeAt(stance, cue, angle, { ...opts, elev: 0 }), (away - STEP.usual) / (LET_GO - STEP.usual));
+  return blendStance(eye, eyeAt(stance, cue, angle, { ...opts, elev: 0 }), (away - STEP.upright) / (LET_GO - STEP.upright));
 }
 
 function eyeAt(stance, { x, y }, angle, { fov, aspect = 16 / 9, pitch = 0, lead, elev = 0, crouch = DEFAULT_CROUCH, mirror = false, away = STEP.usual, reach = REACH.usual } = {}) {
@@ -125,14 +131,17 @@ function eyeAt(stance, { x, y }, angle, { fov, aspect = 16 / 9, pitch = 0, lead,
   const dy = Math.sin(angle);
   let back;
   let z;
-  let ahead = lead ?? s.lead;
+  let ahead;
   if (stance === 'down') {
     ({ z, back } = headAt(elev, crouch, reach));
+    ahead = lead ?? s.lead;
   } else {
     const slope = Math.tan(clamp(elev, 0, 80 * DEG));
     back = Math.min(Math.max(away, nearLimit(elev)), (MAX_EYE - R - STANDING_ROOM) / Math.max(slope, 1e-6));
-    z = Math.max(s.height, R + back * slope + STANDING_ROOM);
-    ahead -= 0.13 * Math.max(0, s.back - back); // close up, look down: the cue ball must stay above the controls
+    const rise = clamp((back - s.over.back) / (s.upright.back - s.over.back), 0, 1); // stepping back, the player straightens up
+    z = Math.max(mix(s.over.height, s.upright.height, rise), R + back * slope + STANDING_ROOM);
+    const close = clamp((s.over.back - back) / (s.over.back - STEP.near), 0, 1);
+    ahead = lead ?? mix(mix(aspect < 1 ? s.over.tall : s.over.lead, s.upright.lead, rise), s.near.lead, close);
   }
 
   let down = Math.atan2(z - R, back + Math.max(ahead, 0));
